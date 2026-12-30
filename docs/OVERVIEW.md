@@ -1,6 +1,6 @@
 # line-sim overview (synthetic, learning project)
 
-What this is: a discrete-event simulation of four fictitious factories (pharma, automotive, food, home care), with analysis pages. All data is invented, parameters the spec leaves TBD stay TBD, the "SAP-style" events are simulated and not a real SAP integration.
+What this is: a discrete-event simulation of five fictitious factories (pharma, automotive, food, home care, bicycle assembly), with analysis pages. All data is invented, parameters the spec leaves TBD stay TBD, the "SAP-style" events are simulated and not a real SAP integration.
 
 ## Run it
 
@@ -14,10 +14,11 @@ Python standard library only, no network, no paid services. One page alone: `pyt
 
 - `dashboard.html`: Animated plant dashboard (`--dashboard`)
 - `plant.html`: Layout view (`--view`)
-- `plant3d.html`: 3D view of four factories: pharma, automotive, food, home care (in Spanish) (`--view3d`)
+- `plant3d.html`: 3D view of five factories: pharma, automotive, food, home care, bicycles (in Spanish) (`--view3d`)
 - `automotive.html`: Automotive structural parts: dashboard (`--dashboard`)
 - `food.html`: Food (yoghurt): dashboard (`--dashboard`)
 - `home_care.html`: Home care (liquid detergents): dashboard (`--dashboard`)
+- `assembly.html`: Bicycle assembly: dashboard (`--dashboard`)
 
 ### Analysis of one run
 
@@ -58,6 +59,9 @@ Python standard library only, no network, no paid services. One page alone: `pyt
 - `informe_farmaceutica.html`: Executive report in Spanish (pharma) (`--report`)
 - `capacity_automotive.html`: How much the plant can take (automotive) (`--capacity-view`)
 - `stops_automotive.html`: What if a resource stops (automotive) (`--stop-view`)
+- `levers_assembly.html`: What to improve first (bicycles, where people are the limit) (`--levers-view`)
+- `combination_automotive.html`: The best combination of improvements (automotive) (`--combine-view`)
+- `orders_automotive.html`: Which orders will be late (automotive) (`--orders-view`)
 - `sensitivity.html`: One-at-a-time sensitivity (tornado) (`--sens-view`)
 - `pm.html`: Preventive maintenance what-if (`--whatif-view`)
 

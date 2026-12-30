@@ -6,6 +6,8 @@ Screenshots of the real output with illustrative numbers. `python3 -m plantsim.d
 |---|---|
 | ![Editor](img/editor.png)<br>**Plant editor** on the 3D page | ![Report](img/report.png)<br>**Executive report** in Spanish, with the road map |
 | ![Log](img/log.png)<br>**A plant from a production log**, on the 3D page | ![PDF](img/pdf.png)<br>**Report as a PDF**, from the 3D page |
+| ![Orders](img/orders.png)<br>**Which orders will be late**, on the 3D page | ![Combination](img/combination.png)<br>**The best combination of improvements**, on the 3D page |
+| ![Bicycles](img/view3d_assembly.png)<br>**Bicycle assembly**: people move between benches | ![People](img/people.png)<br>**People and shifts** in the plant editor |
 | ![Gantt](img/gantt.png)<br>**What each machine does**, on the 3D page | ![Capacity](img/capacity.png)<br>**The limit of the plant**, on the 3D page |
 | ![Live dashboard](img/m19_dashboard.png)<br>**Live dashboard**: animated plant + twin layer on one clock | ![Canonical event log](img/m11_events.png)<br>**Canonical event log** of one lot |
 | ![State machines](img/m12_fsm.png)<br>**State machines** with state hashes | ![Signals](img/m13_signals.png)<br>**Machine signals** timeline |

@@ -94,6 +94,8 @@ for (const f of ref.features) test('same lots at the same time as Python: ' + f.
   f.done.forEach((d, i) => near(j.batches[i].d, d, `lot ${i}`));
   near(j.leadDays, f.lt, 'lead time'); assert.strictEqual(j.bottleneck, f.bottleneck);
   for (const key of ['setup', 'pm', 'blocked', 'wait']) f[key].forEach((v, k) => near(j.stats[k][key], v, `${key} of stage ${k}`));
+  for (const c in f.crews) { near(j.crews[c].used, f.crews[c].used, 'hours of people'); near(j.crews[c].there, f.crews[c].there, 'people there'); }
+  const L = nominalLoads(f.config); assert.deepStrictEqual(Object.keys(L), Object.keys(f.loads)); for (const k in L) near(L[k].total, f.loads[k].total, 'load of ' + k);
 });
 
 test('wear, maintenance and yield: means over 30 seeds agree with Python', () => {
@@ -160,8 +162,39 @@ test('log reader: tabs, accents, dates, repeated rows and errors in words', () =
 });
 
 test('where the lead time goes: the parts add up, and match Python without randomness', () => {
-  const P = cfg(); P.seed = 1; P.stages.forEach(s => { s.cv = 0; s.breakdown_p = 0; s.retest_p = 0; if (s.kind === 'hold') s.p = 0; }); const s = leadSplit(P, simulate(P)), names = { work: 'trabajo', queue: 'cola', wait: 'espera', move: 'transporte', block: 'bloqueo' };
-  assert.ok(Math.abs(Object.values(s.parts).reduce((a, b) => a + b, 0) - s.total) < 1e-6); assert.strictEqual(s.n, ref.split.lots); for (const k in names) assert.ok(Math.abs(s.parts[k] / s.n - ref.split.parts[names[k]]) < 1e-6, k);
+  const names = { work: 'trabajo', queue: 'cola', wait: 'espera', move: 'transporte', block: 'bloqueo' };
+  for (const [n, x] of Object.entries(ref.split)) {
+    const P = x.config, s = leadSplit(P, simulate(P));
+    assert.ok(Math.abs(Object.values(s.parts).reduce((a, b) => a + b, 0) - s.total) < 1e-6, n); assert.strictEqual(s.n, x.lots); for (const k in names) assert.ok(Math.abs(s.parts[k] / s.n - x.parts[names[k]]) < 1e-6, `${n} ${k}`);
+  }
+});
+
+test('OEE and energy: the page and Python give the same numbers', () => {
+  const { oee, energy } = require('../plantsim/engine.js'), near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-6, `${what}: ${a} vs ${b}`);
+  for (const [n, x] of Object.entries(ref.usage)) {
+    const P = x.config, R = simulate(P), o = oee(P, R), e = energy(P, R, x.energy), by = Object.fromEntries(x.oee.map(r => [r.stage, r])); let seen = 0;
+    for (const k in o) { const r = by[P.stages[k].name]; for (const f of ['A', 'P', 'Q', 'OEE', 'loading']) near(o[k][f], r[f], `${n} ${r.stage} ${f}`); seen++; } assert.ok(seen > 5);
+    near(e.total, x.kwh.total_kwh, n); near(e.perLot, x.kwh.kwh_per_lot, n); assert.strictEqual(e.lots, x.kwh.lots_finished);
+  }
+});
+
+test('orders: the page reads the list and forecasts every plan as Python does', () => {
+  const ORDERS = require('../plantsim/view3d/orders.js'), x = ref.orders, list = ORDERS.read(x.text), near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-6, `${what}: ${a} vs ${b}`);
+  assert.deepStrictEqual(list, x.rows); const names = [];
+  for (const [full, f] of [[true, x.full], [false, x.empty]]) {
+    const how = ORDERS.ways(x.config, list), plans = how.map(h => { const pl = ORDERS.plan(x.config, list, x.start, full, h), run = simulate(JSON.parse(JSON.stringify(pl.P))).batches.slice(pl.first).map(b => [b.d, b.rej ? 1 : 0]), rows = ORDERS.rows(x.config, list, pl, [run, run]); return { rows, ...ORDERS.total(rows) }; });
+    assert.deepStrictEqual(how, f.plans.map(p => p.how)); assert.strictEqual(ORDERS.best(plans), f.best);
+    f.plans.forEach((p, i) => { near(plans[i].late, p.late, p.how); near(plans[i].worst, p.worst, p.how); p.rows.forEach((r, j) => { const g = plans[i].rows[j]; names.push(g.state); assert.deepStrictEqual([g.order, g.product, g.lots, g.state], [r.order, r.product, r.lots, r.state]); near(g.p50, r.p50, `${p.how} ${r.order}`); }); });
+  }
+  assert.ok(names.includes('late') && names.includes('on time'));
+  for (const [t, words] of [['a;b\n1;2', /pedido y entrega/], ['pedido;entrega\nP1;pronto', /Fila 2: «pronto» no es una fecha/], ['pedido;entrega;lotes\nP1;09/01/2027;0', /no es una cantidad/], ['pedido;entrega\n', /no tiene pedidos/]]) assert.throws(() => ORDERS.read(t), words);
+});
+
+test('a log with other column names: the visitor says which is which', () => {
+  const text = 'pieza;sitio;desde;hasta;quien\n' + Array.from({ length: 12 }, (_, i) => `L${i};Mezcla;${i};${i + .5};M1`).join('\n'), h = LOTLOG.heads(text);
+  assert.deepStrictEqual([h.found, h.row, h.names], [false, 0, ['pieza', 'sitio', 'desde', 'hasta', 'quien']]); assert.throws(() => LOTLOG.read(text), /Falta la columna/);
+  assert.throws(() => LOTLOG.read(text, { row: 0, at: { lot: 0, stage: 1, start: -1, end: 3 } }), /Elige qué columna es «inicio»/);
+  const r = LOTLOG.read(text, { row: 0, at: { lot: 0, stage: 1, start: 2, end: 3, product: -1, resource: 4 } }); assert.deepStrictEqual([r.length, r[3].start, r[3].end, r[3].resource], [12, 3, 3.5, 'M1']);
 });
 
 test('PDF: every offset of the index points at its object, and accents survive', () => {
@@ -173,10 +206,10 @@ test('PDF: every offset of the index points at its object, and accents survive',
 
 test('challenge of each factory: it can be won, no single change wins it, and most combinations do not', () => {
   const COST = { add: 3, hours24: 3, setup: 2, repair: 2, wait: 2, rule: 1 }, mean = (P, n) => { let a = 0; for (let i = 0; i < n; i++) { const q = JSON.parse(JSON.stringify(P)); q.seed = P.seed + i; a += simulate(q).leadDays; } return a / n; };
-  const known = { pharma_flow: ['hours24|', 'wait|Quarantine (waiting for QC)'], automotive: ['setup|Stamping', 'rule|', 'wait|Coil store wait'], food: ['add|Fermentation tanks', 'wait|Microbiology release'], home_care: ['setup|Bottling lines', 'rule|', 'wait|Warehouse stay'] };
+  const known = { pharma_flow: ['hours24|', 'wait|Quarantine (waiting for QC)'], automotive: ['setup|Stamping', 'rule|', 'wait|Coil store wait'], food: ['add|Fermentation tanks', 'wait|Microbiology release'], home_care: ['setup|Bottling lines', 'rule|', 'wait|Warehouse stay'], assembly: ['setup|Bicycle assembly', 'rule|'] }, price = (P, l) => ((P.crews || {})[l.at] ? 4 : COST[l.kind]);
   for (const [n, keys] of Object.entries(known)) {
     const P = plant(n), { points, days } = P.about.challenge, find = (q, k) => levers(q).find(l => l.kind + '|' + l.at === k); let q = P, cost = 0; for (const k of keys) { q = find(q, k).plant; cost += COST[k.split('|')[0]]; }
-    assert.ok(cost <= points, n); assert.ok(mean(q, 12) <= days, `${n}: ${mean(q, 12)}`); for (const l of levers(P)) if (l.kind in COST) assert.ok(mean(l.plant, 3) > days, `${n}: ${l.kind} ${l.at} alone`);
+    assert.ok(cost <= points, n); assert.ok(mean(q, 12) <= days, `${n}: ${mean(q, 12)}`); for (const l of levers(P)) if (l.kind in COST && price(P, l) <= points) assert.ok(mean(l.plant, 3) > days, `${n}: ${l.kind} ${l.at} alone`);
   }
 });
 

@@ -172,6 +172,7 @@ def to_config(plant: Plant) -> dict:
     d = {"products": plant.products, "release_every": plant.release_every, "horizon": plant.horizon,
          "warmup": plant.warmup, "seed": plant.seed, "dispatch": plant.dispatch, "dispatch_max_wait_h": plant.dispatch_max_wait_h,
          "conwip": plant.conwip, "due_h": plant.due_h, "hours_factor": plant.hours_factor, "about": plant.about, "fefo": plant.fefo,
+         "release": plant.release, "arrivals": plant.arrivals, "crews": plant.crews,
          "m_per_px": plant.m_per_px, "speed_kmh": plant.speed_kmh, "handling_min": plant.handling_min, "layout": plant.layout or _auto_layout(plant), "stages": []}
     for s in plant.stages:
         x = {k: v for k, v in dataclasses.asdict(s).items() if v is not None and k != "rack"}

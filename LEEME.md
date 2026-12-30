@@ -1,6 +1,6 @@
 # line-sim en español
 
-Simulador de cuatro fábricas **ficticias**, del muelle de entrada a la expedición: farmacéutica, automoción, alimentación y detergentes. Un archivo JSON describe cada planta; el simulador genera la planta animada en 2D y 3D, un registro de eventos, KPIs y más de 50 páginas de análisis. Puedes crear tu propia planta en la misma página o sacarla de un histórico de producción. No hay que instalar nada: solo Python 3.9 o posterior y un navegador.
+Simulador de cinco fábricas **ficticias**, del muelle de entrada a la expedición: farmacéutica, automoción, alimentación, detergentes y montaje de bicicletas. Un archivo JSON describe cada planta; el simulador genera la planta animada en 2D y 3D, un registro de eventos, KPIs y más de 50 páginas de análisis. Puedes crear tu propia planta en la misma página o sacarla de un histórico de producción. No hay que instalar nada: solo Python 3.9 o posterior y un navegador.
 
 Todos los datos son inventados y los números de los ejemplos son ilustrativos. Los eventos «tipo SAP» son simulados, no una integración real.
 
@@ -17,11 +17,11 @@ Desde la carpeta del repositorio:
 
 Los archivos se abren con doble clic, sin conexión. `python3 -m plantsim --help` enumera todas las opciones.
 
-Para tener las cuatro en la misma página, con botones para cambiar de una a otra:
+Para tener las cinco en la misma página, con botones para cambiar de una a otra:
 
-    python3 -m plantsim examples/pharma_flow.json --view3d plant3d.html --view3d-with examples/automotive.json,examples/food.json,examples/home_care.json
+    python3 -m plantsim examples/pharma_flow.json --view3d plant3d.html --view3d-with examples/automotive.json,examples/food.json,examples/home_care.json,examples/assembly.json
 
-## Las cuatro fábricas
+## Las cinco fábricas
 
 | Archivo | Qué fabrica | Qué enseña |
 |---|---|---|
@@ -29,6 +29,7 @@ Para tener las cuatro en la misma página, con botones para cambiar de una a otr
 | `automotive.json` | Piezas estructurales | Una sola prensa y sus cambios de troquel. Agrupar la misma pieza en las colas ayuda casi tanto como otra prensa. |
 | `food.json` | Yogur | Tres tanques de fermentación marcan el ritmo. Un tanque más ayuda más que otra llenadora. |
 | `home_care.json` | Detergentes líquidos | Los mezcladores esperan a las líneas de llenado. Cambiar de producto más rápido ayuda; otro mezclador, apenas. |
+| `assembly.json` | Bicicletas | Sobran bancos y faltan manos. Una persona más por turno recorta un tercio del plazo; otro banco, apenas. |
 
 Son procesos genéricos con nombres y números inventados. No representan a ninguna empresa.
 
@@ -36,7 +37,10 @@ Son procesos genéricos con nombres y números inventados. No representan a ning
 
 - **Saber qué mejorar primero**: prueba cada mejora por separado con varias réplicas y las ordena, con `--levers-view` o con el botón de la página 3D.
 - **Hacer la hoja de ruta**: aplica la mejor mejora, vuelve a mirar y repite, con `--roadmap-view` o en la página 3D. Con tus importes calcula también el valor anual y en cuánto se paga.
-- **Ver qué hace cada máquina** en un diagrama de Gantt, dentro de la página 3D.
+- **Buscar la mejor combinación** de dos, tres o cuatro mejoras, con presupuesto si quieres. Encuentra cambios que solo ayudan juntos (`--combine-view`, o «Mejorar» en la página 3D).
+- **Saber qué pedidos llegarán tarde**: carga tu lista en Excel o CSV (pedido, entrega y, si puedes, producto y lotes) y compara tres formas de lanzarlos (`--orders-view`, o «Pedidos» en la página 3D).
+- **Contar con las personas**: grupos con sus turnos que las máquinas necesitan para trabajar. En el editor, o con `crews` en el archivo.
+- **Ver qué hace cada máquina** en un diagrama de Gantt, su OEE y su energía (con tus kW), en «Planta».
 - **Buscar el límite**: cuántos lotes por semana puede dar la planta y cómo crece el plazo al acercarse (`--capacity-view`, o en la página 3D).
 - **Parar una máquina** unas horas y ver cuál duele más y cuánto se tarda en recuperar (`--stop-view`, o en la página 3D).
 - **Guardar escenarios en la página 3D** y compararlos con el caso base, con «Guardar escenario».
@@ -49,13 +53,13 @@ Son procesos genéricos con nombres y números inventados. No representan a ning
 
 ## Tu propia planta
 
-**En la página 3D, sin tocar archivos.** Pulsa «+ Crear la mía», o «Editar una copia» en cualquiera de las cuatro. Cada paso es una ficha: qué es, cuántas máquinas, cuántas horas, cambio de producto, averías, horario. Se guarda en ese navegador, y puedes copiarla como archivo para usarla con el resto de opciones.
+**En la página 3D, sin tocar archivos.** Pulsa «+ Crear la mía», o «Editar una copia» en cualquiera de las cinco. Cada paso es una ficha: qué es, cuántas máquinas, cuánto tarda (puedes escribir «20 min»), cambio de producto, averías, horario y quién lo lleva. Se guarda en ese navegador, y puedes copiarla como archivo para usarla con el resto de opciones.
 
-**Desde un histórico de producción.** En la página 3D, pulsa «+ Desde un histórico» y elige un libro de Excel (.xlsx) o un CSV, o pega las filas. La fecha y la hora pueden ir en columnas distintas, y puede haber un título encima. Hacen falta lote, etapa, inicio y fin; mejor si también hay producto y máquina. El archivo no sale de tu móvil u ordenador. También hay una orden que hace lo mismo:
+**Desde un histórico de producción.** En la página 3D, pulsa «+ Desde un histórico» y elige un libro de Excel (.xlsx) o un CSV, o pega las filas. La fecha y la hora pueden ir en columnas distintas, y puede haber un título encima. Hacen falta lote, etapa, inicio y fin; mejor si también hay producto y máquina. Si las columnas se llaman de otra forma, dices cuál es cada una. Vale también para líneas rápidas, donde una pieza tarda minutos. El archivo no sale de tu móvil u ordenador. También hay una orden que hace lo mismo:
 
     python3 -m plantsim.lotlog historico.csv --out mi_planta.json --check ajuste.html
 
-Estima las etapas, las horas, las máquinas, los cambios de producto y los turnos, simula la planta y te dice cuánto se parece al histórico. Es un punto de partida para hablar con la planta, no un modelo validado. Para probarlo sin datos propios, `--log-csv` escribe el histórico de cualquier ejemplo:
+Estima las etapas, las horas, las máquinas, los cambios de producto, los turnos y las horas en que entran lotes, simula la planta y te dice cuánto se parece al histórico. Es un punto de partida para hablar con la planta, no un modelo validado. Para probarlo sin datos propios, `--log-csv` escribe el histórico de cualquier ejemplo:
 
     python3 -m plantsim examples/home_care.json --log-csv historico.csv
 

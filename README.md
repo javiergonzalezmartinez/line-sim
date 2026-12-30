@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/javiergonzalezmartinez/line-sim/actions/workflows/tests.yml/badge.svg)](https://github.com/javiergonzalezmartinez/line-sim/actions/workflows/tests.yml)
 
-Discrete-event simulation of four fictitious factories, from the goods dock to shipping: pharma, automotive, food and home care. One JSON file describes a plant; the simulator produces an animated plant in 2D and 3D, an event log, KPIs, and more than 50 analysis pages. Build your own plant on the page itself, or estimate one from a production log. Python standard library plus offline HTML files: nothing to install, no network, no paid services.
+Discrete-event simulation of five fictitious factories, from the goods dock to shipping: pharma, automotive, food, home care and bicycle assembly. One JSON file describes a plant; the simulator produces an animated plant in 2D and 3D, an event log, KPIs, and more than 50 analysis pages. Build your own plant on the page itself, or estimate one from a production log. Python standard library plus offline HTML files: nothing to install, no network, no paid services.
 
 Everything is **synthetic**: no real plant, company or personal data, and every number in the examples is **illustrative**. The "SAP-style" events are simulated, **not a real SAP integration**. This is a learning project.
 
@@ -12,6 +12,7 @@ Everything is **synthetic**: no real plant, company or personal data, and every 
 |---|---|
 | ![Pharma](docs/img/view3d.png)<br>**Pharma**, oral solid dose: batches wait for the laboratories, not for the machines | ![Automotive](docs/img/view3d_automotive.png)<br>**Automotive**, structural parts: one press and its die changes |
 | ![Food](docs/img/view3d_food.png)<br>**Food**, yoghurt: three fermentation tanks set the pace | ![Home care](docs/img/view3d_home_care.png)<br>**Home care**, liquid detergents: the mixers wait for the bottling lines |
+| ![Bicycles](docs/img/view3d_assembly.png)<br>**Assembly**, bicycles: benches to spare, people missing | ![Orders](docs/img/orders.png)<br>**Your orders** on the 3D page: which ones will be late |
 
 ## Quick start
 
@@ -32,6 +33,8 @@ Python 3.9 or later. From the repository folder:
 |---|---|
 | What should I improve first? | `examples/home_care.json --levers-view levers.html` |
 | And after that, what next? | `examples/automotive.json --roadmap-view roadmap.html` |
+| Which two or three changes work best together? | `examples/automotive.json --combine-view combination.html` |
+| Which of my orders will be late? | `examples/automotive.json --orders examples/orders.csv --orders-start "2027-01-11 06:00" --orders-view orders.html` |
 | How much can the plant take? | `examples/automotive.json --capacity-view capacity.html` |
 | What if a machine stops for a day? | `examples/automotive.json --stop-view stops.html --stop-hours 24` |
 | Is scenario B really better than A, or is it noise? | `examples/whatif_a.json --whatif examples/whatif_b.json --whatif-view whatif.html` |
@@ -62,7 +65,7 @@ All of them: [gallery](docs/GALLERY.md).
 Three ways, from the easiest:
 
 1. **On the 3D page**, without touching a file: the button "+ Crear la mía" starts a plant from scratch or from a copy of a factory, with a card per step. It stays in the browser and can be saved as JSON for the commands above.
-2. **From a production log**, also on the 3D page ("+ Desde un histórico": pick an Excel workbook or a CSV, or paste the rows) or with a command: `python3 -m plantsim.lotlog log.csv --out my_plant.json --check fit.html` estimates stages, hours, machines, changeovers and shifts from a CSV or .xlsx with lot, stage, start and end (better with product and resource), and compares the simulated plant with the log. To try it with a known answer, `--log-csv log.csv` writes the log of any example.
+2. **From a production log**, also on the 3D page ("+ Desde un histórico": pick an Excel workbook or a CSV, or paste the rows) or with a command: `python3 -m plantsim.lotlog log.csv --out my_plant.json --check fit.html` estimates stages, hours, machines, changeovers, shifts and the hours when lots enter from a CSV or .xlsx with lot, stage, start and end (better with product and resource; when the columns have other names, choose them on the page or with `--columns`), and compares the simulated plant with the log. To try it with a known answer, `--log-csv log.csv` writes the log of any example.
 3. **By hand**, editing the JSON file described below.
 
 | | |
@@ -73,18 +76,18 @@ Three ways, from the easiest:
 
 Real production data stays on your computer or phone: nothing is sent anywhere. Do not commit it to a public repository.
 
-The 3D page also shows what each machine does over time (Gantt), finds the most the plant can take, ranks the machines by what a stop costs, keeps scenarios and compares them, sets a challenge for each factory (a target lead time with a few points to spend), and writes the report as a PDF.
+The 3D page has a menu with five parts. **Planta**: use, Gantt, OEE of each machine, and energy with your own kW. **Probar**: move the sliders, keep scenarios, a challenge for each factory, the most the plant can take, and what a stopped machine costs. **Mejorar**: the ranking of improvements, the road map and the best combination. **Pedidos**: paste a list of orders and see which ones will be late. **Informe**: the report as a PDF.
 
 ## The plant file
 
-`examples/pharma_flow.json`, `automotive.json`, `food.json` and `home_care.json` are the four factories. A stage looks like this:
+`examples/pharma_flow.json`, `automotive.json`, `food.json`, `home_care.json` and `assembly.json` are the five factories. A stage looks like this:
 
     {"name": "Coating", "kind": "process", "loc": "coat", "servers": 1, "hours": 11, "cv": 0.15,
      "changeover": 6, "breakdown_p": 0.06, "repair": 4}
 
 - **Kinds**: `process` (machines or people), `move` (forklifts, usually a shared `pool`), `wait` (time only, or rack positions with `capacity`), `hold` (a share `p` of the lots is held, some rejected), `wave` (leaves at fixed hours).
-- **Calendar**: `window`, `workdays`, `breaks`. **Losses**: `changeover`, `breakdown_p` and `repair`, `retest_p`, `shortage_p`, `yield_min`, `pm_every_h`. **Space**: `buffer`. **Transport**: `vehicle` (`forklift`, `agv`, `pipe`, `conveyor`).
-- **Plant**: `release_every`, `products`, `horizon`, `warmup`, `seed`, `dispatch` (`fifo`, `same_product_first`, `edd`, `spt`, `cr`), `conwip`, `due_h`, `hours_factor`, `about` (title and names for the pages, target of the `challenge`), `economics` (`margin_per_lot`, `holding_per_lot_day`, `costs`; only for the road map and the report).
+- **Calendar**: `window`, `workdays`, `breaks`. **Losses**: `changeover`, `breakdown_p` and `repair`, `retest_p`, `shortage_p`, `yield_min`, `pm_every_h`. **Space**: `buffer`. **Transport**: `vehicle` (`forklift`, `agv`, `pipe`, `conveyor`). **People**: `crew` (a group of `crews`) and `crew_n` (how many; 0.5 = one person for two machines).
+- **Plant**: `release_every`, `release` (hours when lots enter), `arrivals` (a list of lots instead of a rhythm), `crews` (`{"Assemblers": {"shifts": [[6, 14, 6], [14, 22, 6]], "workdays": 5}}`), `products`, `horizon`, `warmup`, `seed`, `dispatch` (`fifo`, `same_product_first`, `edd`, `spt`, `cr`), `conwip`, `due_h`, `hours_factor`, `about` (title and names for the pages, target of the `challenge`), `economics` (`margin_per_lot`, `holding_per_lot_day`, `costs`; only for the road map and the report).
 - **Drawing**: `machine` and `load` choose the shapes of the 3D view. Without them it guesses from the name.
 
 Every field is described where it is defined, in [`plantsim/model.py`](plantsim/model.py). A misspelled key is reported, not ignored.
@@ -96,7 +99,7 @@ Every field is described where it is defined, in [`plantsim/model.py`](plantsim/
 | Real (computed by the code) | the simulation, every event, state change, hash, KPI and count; the tests that check them |
 | Illustrative (invented, labelled) | every duration, rate, failure probability and name in the examples |
 | TBD in the specification, left TBD | simulation parameters; the defaults then invent nothing (ideal handshake, no extra holds, no shipment) |
-| Not modelled | stock levels and purchase orders, vehicle traffic and charging, staffing, most of the 46 signals and 6 of the 26 KPIs. Each page lists what it leaves out; the full table is in [DETAILS](docs/DETAILS.md#what-the-twin-covers-of-the-spec-honest-list) |
+| Not modelled | stock levels and purchase orders, vehicle traffic and charging, skills, absences and breaks of people, most of the 46 signals and 6 of the 26 KPIs. Each page lists what it leaves out; the full table is in [DETAILS](docs/DETAILS.md#what-the-twin-covers-of-the-spec-honest-list) |
 
 Nothing here is validated against a real plant, so do not quote results as plant performance.
 

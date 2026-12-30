@@ -423,6 +423,22 @@ def _(c, path):
     return render_roadmap(_road(c))
 
 
+@page("--combine-view", "the best combination of improvements: finds changes that only help together", MANY,
+      Opt("--combine-max", 3, "how many improvements at most"), Opt("--budget", None, "only sets that cost this or less (needs economics.costs in the config)", float))
+def _(c, path):
+    from .levers import combine, render_combine
+    if not 1 <= c.args.combine_max <= 5:
+        raise UserError("--combine-max must be between 1 and 5")
+    try:
+        r = combine(c.plant, c.args.combine_max, c.seeds(12), {"add"} if c.args.no_buy else (), c.raw.get("economics"), c.args.budget)
+    except ValueError as e:
+        raise UserError(str(e)) from None
+    print(f"  as it is: {r['lead']:.2f} days; {r['tried']} sets tried")
+    for x in r["best"]:
+        print(f"  {x['lead']:.2f} days  {' + '.join(i['label'] for i in x['items'])}{'  (together they help more than one by one)' if x['together'] else ''}")
+    return render_combine(r)
+
+
 @page("--capacity-view", "how many lots a week the plant can take, and the lead time on the way to that limit", MANY)
 def _(c, path):
     from .limits import capacity, render_capacity
@@ -441,6 +457,26 @@ def _(c, path):
     for x in r["rows"][:5]:
         print(f"  {x['name']:<40} +{x['peak']:.1f} lots  {x['delay_h']:.0f} h late  " + ("hardly noticeable" if not x["peak"] else "does not recover in the run" if x["back_h"] is None else f"back to normal {x['back_h'] / 24:.1f} days after the restart"))
     return render_stops(r)
+
+
+@page("--orders-view", "which orders will be late, as listed, with the earliest due date first and with the same product together", MANY,
+      Opt("--orders", "", "list of orders, CSV or .xlsx: order, due and, if wanted, product, lots or units, release"),
+      Opt("--orders-start", "", 'when they start to enter, "2027-01-11 06:00" (default: now)'), Opt("--orders-empty", False, "the plant starts empty instead of working at its usual rhythm"))
+def _(c, path):
+    import datetime
+    from .lotlog import _time
+    from .orders import forecast, read_orders, render_html
+    if not c.args.orders:
+        raise UserError("--orders-view needs --orders FILE")
+    try:
+        start = _time(c.args.orders_start or datetime.datetime.now().strftime("%Y-%m-%d %H:%M"))
+        r = forecast(c.plant, read_orders(c.args.orders), start, c.seeds(20), not c.args.orders_empty)
+    except (OSError, ValueError) as e:
+        raise UserError(f"--orders: {e}") from None
+    for p in r["plans"]:
+        n = [sum(1 for x in p["rows"] if x["state"] == s) for s in ("on time", "at risk", "late")]
+        print(f"  {p['name']:<28} {n[0]} on time, {n[1]} at risk, {n[2]} late; the worst {p['worst'] / 24:.1f} days late")
+    return render_html(r)
 
 
 @page("--report", "executive report in Spanish: what limits the plant, where the lead time goes, road map and assumptions", MANY)

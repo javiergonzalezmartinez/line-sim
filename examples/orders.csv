@@ -1,0 +1,13 @@
+pedido;producto;lotes;unidades;fecha de entrega;disponible
+P001;Side rail;1;;13/01/2027 03:00;
+P002;Cross member;6;;13/01/2027 12:00;
+P003;Battery tray;5;;13/01/2027 13:00;
+P004;Side rail;;600;14/01/2027 16:00;
+P005;Cross member;3;;14/01/2027 12:00;12/01/2027 10:00
+P006;Battery tray;2;;14/01/2027;
+P007;Side rail;1;;14/01/2027 18:00;
+P008;Cross member;;1200;14/01/2027 23:00;
+P009;Battery tray;5;;15/01/2027 06:00;
+P010;Side rail;4;;15/01/2027 11:00;
+P011;Cross member;3;;16/01/2027 06:00;
+P012;Battery tray;;1800;16/01/2027 18:00;

@@ -14,6 +14,8 @@ Two engines share the same stage semantics:
 from __future__ import annotations
 
 import heapq
+import itertools
+import math
 import random
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
@@ -52,6 +54,8 @@ class Stage:
     stop: Optional[tuple] = None    # one-off stoppage (from_hour, hours) of the whole resource: no lot starts, and a lot inside waits until it is over (counted as repair)
     shortage_p: float = 0.0         # process stages: chance that the material for a lot is not there when its turn comes (the resource then waits, idle, not counted as working)
     shortage_hours: float = 0.0     # mean wait for the missing material (h)
+    crew: Optional[str] = None      # name of the group of people that the step needs (see Plant.crews). They stay with the lot from start to end, changeover and repair included; off shift, the work waits
+    crew_n: float = 1.0             # how many of them; 0.5 = one person looks after two machines
     events: Optional[list] = None   # signal/transaction templates for the event layer (used by the browser view)
     vehicle: Optional[str] = None   # kind "move": "forklift" (default), "agv", "pipe" or "conveyor". Pipes and conveyors keep their `hours`; the others take the time from the layout if `m_per_px` is set
     machine: Optional[str] = None   # drawing only: which machine the 3D view shows (press, weld, silo, mixer, filler...); None = guessed from the name
@@ -78,6 +82,9 @@ class Plant:
     due_h: object = None              # due date = release + due_h (hours); a number for all products or {product: hours}. Placeholder values only
     about: Optional[dict] = None      # texts for the pages: title, lot (what one lot is), unit and units_per_lot, and the same in other languages, e.g. {"es": {..., "names": {...}}}
     fefo: Optional[dict] = None       # stock picking shown in the browser view: {"release": stage, "pick": stage, "shelf_days": [min, max], "item": text}
+    release: Optional[dict] = None    # when lots may enter: {"window": [open, close], "workdays": 5, "breaks": [[from, to]]}. `release_every` then counts open hours only
+    arrivals: Optional[list] = None   # an explicit list of lots instead of a fixed rhythm: [[hour, product], ...] or [[hour, product, due_hour], ...]
+    crews: Optional[dict] = None      # people: {name: {"shifts": [[from, to, how many], ...], "workdays": 5}}. A shift may cross midnight ([22, 6, 2]). Event-driven engine only
     dispatch_max_wait_h: Optional[float] = None   # same_product_first: a lot that has waited longer than this goes first (guard against starvation)
 
     def __post_init__(self):
@@ -92,8 +99,32 @@ class Plant:
             seen.add(s.name)
         if self.dispatch not in ("fifo", "same_product_first", "edd", "spt", "cr"):
             raise ValueError("dispatch must be fifo, same_product_first, edd, spt or cr")
-        if self.dispatch in ("edd", "cr") and self.due_h is None:
-            raise ValueError("dispatch edd and cr need due_h")
+        if self.dispatch in ("edd", "cr") and self.due_h is None and not (self.arrivals and all(len(a) > 2 and a[2] is not None for a in self.arrivals)):
+            raise ValueError("dispatch edd and cr need due_h, or a due hour in every arrival")
+        if self.arrivals is not None:
+            if not self.arrivals or any(a[0] < 0 for a in self.arrivals):
+                raise ValueError("arrivals needs at least one lot, and hours >= 0")
+            self.arrivals = sorted(([float(a[0]), str(a[1]), a[2] if len(a) > 2 else None] for a in self.arrivals), key=lambda a: a[0])
+            self.products = list(dict.fromkeys([*self.products, *(a[1] for a in self.arrivals)]))
+        if self.release is not None:
+            if set(self.release) - {"window", "workdays", "breaks"}:
+                raise ValueError("release accepts only window, workdays and breaks")
+            cal = _release_calendar(self)
+            if (cal.window and not 0 <= cal.window[0] < cal.window[1] <= 24) or not 1 <= cal.workdays <= 7 or any(not 0 <= a < b <= 24 for a, b in cal.breaks or []):
+                raise ValueError("release: window and breaks must satisfy 0 <= from < to <= 24, and workdays 1..7")
+        for name, c in (self.crews or {}).items():
+            if not isinstance(c, dict) or not c.get("shifts") or any(len(x) != 3 or not (0 <= x[0] < 24 and 0 < x[1] <= 24 and x[0] != x[1] and x[2] >= 0) for x in c["shifts"]) or not 1 <= c.get("workdays", 7) <= 7:
+                raise ValueError(f"crew {name}: needs shifts [[from, to, how many], ...] and workdays 1..7")
+            if any(name in (s.name, s.pool) for s in self.stages):
+                raise ValueError(f"crew {name}: a stage or pool already has that name")
+        for s in self.stages:
+            if s.crew is not None:
+                if s.crew not in (self.crews or {}):
+                    raise ValueError(f"{s.name}: crew {s.crew!r} is not in crews")
+                if s.kind not in ("process", "move") or s.crew_n <= 0:
+                    raise ValueError(f"{s.name}: a crew only applies to process and move stages, and crew_n must be > 0")
+                if max(crew_size(self.crews[s.crew], 24 * d + x[0]) for d in range(7) for x in self.crews[s.crew]["shifts"]) < s.crew_n:
+                    raise ValueError(f"{s.name}: it needs {s.crew_n:g} of {s.crew!r}, more than there are in any shift")
         for _s in self.stages:
             if _s.yield_min and not (0 < _s.yield_mean < 1 and 0 < _s.yield_min < 1):
                 raise ValueError("yield_min needs 0 < yield_mean < 1 and 0 < yield_min < 1 (stage %s)" % _s.name)
@@ -172,6 +203,8 @@ class Plant:
         return sum(self.mean_hours(s, product) for s in self.stages[k:] if s.kind == "process" and not s.rack)
 
     def due_date(self, b) -> float:
+        if b.due is not None:
+            return b.due
         d = self.due_h[b.product] if isinstance(self.due_h, dict) else self.due_h
         return b.released + d
 
@@ -194,7 +227,9 @@ class Batch:
     done: Optional[float] = None
     entered: Optional[float] = None   # time the lot entered the plant (differs from `released` only with conwip)
     rejected: bool = False
+    due: Optional[float] = None       # hour when it is due, for lots that come from `arrivals`
     waits: Dict[str, float] = field(default_factory=dict)
+    away: Dict[int, float] = field(default_factory=dict)      # hours that a service waited because its people were off shift: {stage index: hours}
     # One record per visited stage: (stage index, arrive, start, end, leave). Both engines write the five fields.
     # `start` is after any changeover, maintenance or material wait; `leave` is later than `end` only when the next buffer was full.
     trace: list = field(default_factory=list)
@@ -228,6 +263,7 @@ class Result:
     stats: List[StageStat]
     window: float
     horizon: float
+    crews: Dict[str, dict] = field(default_factory=dict)   # {name: {"used": person-hours, "there": person-hours}} inside the window
 
     @property
     def rejected(self) -> int:
@@ -265,13 +301,15 @@ class Result:
         return out
 
     def resource_loads(self) -> Dict[str, float]:
-        """Occupied share (process + setup + repair) of every real resource: each process stage, each shared pool, each move stage of its own.
+        """Occupied share (process + setup + repair) of every real resource: each process stage, each shared pool, each move stage of its own, each group of people.
         Holds, waits and waves only delay a lot and have no resource that could run out, so they are not listed."""
         out: Dict[str, float] = {}
         for st in self.stats:
             if st.kind in ("process", "move"):
                 key = st.pool or st.name
                 out[key] = out.get(key, 0.0) + sum(self.utilisation(st).values())
+        for name, c in self.crews.items():
+            out[name] = c["used"] / c["there"] if c["there"] else 0.0
         return out
 
     @property
@@ -320,8 +358,116 @@ def _next_open(t: float, s: Stage) -> float:
     return t
 
 
-def _spans(s: Stage, kind: str, a: float, d: float) -> list:
-    """[(kind, from, to)] of d hours of work from a. A one-off stop that falls inside splits it and adds its hours, as repair."""
+def _release_calendar(plant) -> Stage:
+    """The hours when lots may enter, as a stage, to use the same calendar functions."""
+    r = plant.release or {}
+    return Stage("release", "process", window=tuple(r["window"]) if r.get("window") else None, workdays=r.get("workdays", 7), breaks=r.get("breaks"))
+
+
+def _open_until(t: float, s: Stage) -> float:
+    """End of the open spell that contains t."""
+    if s.window is None and s.workdays >= 7 and not s.breaks:
+        return float("inf")
+    day = int(t // 24)
+    h = t - day * 24
+    return day * 24 + min([s.window[1] if s.window else 24.0] + [a for a, _ in s.breaks or [] if a > h])
+
+
+def rhythm(plant, t: float = 0.0):
+    """Hours when lots enter from hour t on, one every `release_every` open hours (endless)."""
+    cal = _release_calendar(plant) if plant.release else None
+    if cal:
+        t = _next_open(t, cal)
+    while True:
+        yield t
+        if cal is None:
+            t += plant.release_every
+            continue
+        left = plant.release_every
+        while True:
+            end = _open_until(t, cal)
+            if t + left < end:
+                t += left
+                break
+            left -= end - t
+            t = _next_open(end, cal)
+
+
+def releases(plant) -> list:
+    """[(hour, product, due hour or None)] of every lot that enters: the list in `arrivals`, or one lot every `release_every` open hours."""
+    if plant.arrivals is not None:
+        return [tuple(a) for a in plant.arrivals]
+    return [(t, plant.products[i % len(plant.products)], None) for i, t in enumerate(itertools.takewhile(lambda t: t < plant.horizon, rhythm(plant)))]
+
+
+def release_rate(plant) -> float:
+    """Lots per hour that enter, on average over the week (or over the whole list, with `arrivals`)."""
+    if plant.arrivals is not None:
+        ts = [a[0] for a in plant.arrivals]
+        return len(ts) / max(max(ts) - min(ts), 1.0)
+    share = 1.0
+    if plant.release:
+        c = _release_calendar(plant)
+        a, b = c.window or (0.0, 24.0)
+        share = max(1e-9, b - a - sum(max(0.0, min(b, y) - max(a, x)) for x, y in c.breaks or [])) / 24 * c.workdays / 7
+    return share / plant.release_every
+
+
+def crew_size(c: dict, t: float) -> float:
+    """People of a crew at work at hour t."""
+    day = int(t // 24)
+    h, days, n = t - day * 24, c.get("workdays", 7), 0
+    for a, b, k in c["shifts"]:
+        if a < b:
+            n += k if a <= h < b and day % 7 < days else 0
+        else:                                                      # over midnight: the early hours belong to the day before
+            n += k if h >= a and day % 7 < days or h < b and (day - 1) % 7 < days else 0
+    return n
+
+
+def _next_shift(c: dict, t: float) -> float:
+    """The next hour after t when a shift of the crew starts or ends."""
+    day = int(t // 24)
+    return min(x for d in range(day, day + 3) for a, b, _ in c["shifts"] for x in (d * 24 + a, d * 24 + b) if x > t + 1e-9)
+
+
+def crew_hours(c: dict, w0: float, w1: float) -> float:
+    """Person-hours that the crew is there between w0 and w1."""
+    out = 0.0
+    for d in range(int(w0 // 24) - 1, int(w1 // 24) + 1):
+        if d % 7 < c.get("workdays", 7):
+            for a, b, k in c["shifts"]:
+                out += k * max(0.0, min(w1, d * 24 + b + (24 if b <= a else 0)) - max(w0, d * 24 + a))
+    return out
+
+
+def _crew_change(c: dict, need: float, t: float, there: bool) -> float:
+    """The next hour from t on when there are (or stop being) `need` people of the crew at work; infinity when that does not change in two weeks."""
+    end = t + 336
+    while t < end:
+        if (crew_size(c, t) >= need - 1e-9) == there:
+            return t
+        t = _next_shift(c, t)
+    return math.inf
+
+
+def _spans(s: Stage, kind: str, a: float, d: float, crew: Optional[dict] = None) -> list:
+    """[(kind, from, to)] of d hours of work from a. A one-off stop that falls inside splits it and adds its hours, as repair.
+    With people, the work waits while there are not enough of them on shift, and goes on where it was."""
+    if crew:
+        out, left, stop = [], d, s.stop
+        while left > 1e-9:
+            a = _crew_change(crew, s.crew_n, a, True)
+            cut = stop[0] if stop and a <= stop[0] < a + left else math.inf
+            b = min(a + left, _crew_change(crew, s.crew_n, a, False), cut)
+            if b > a:
+                out.append((kind, a, b))
+                left -= b - a
+                a = b
+            if b == cut:
+                out.append(("repair", cut, cut + stop[1]))
+                a, stop = cut + stop[1], None
+        return out
     if s.stop and a <= s.stop[0] < a + d:
         cut, h = s.stop
         return [(kind, a, cut), ("repair", cut, cut + h), (kind, cut + h, a + d + h)]
@@ -355,7 +501,7 @@ def _next_wave(t: float, waves: List[float]) -> float:
 
 def simulate(plant: Plant) -> Result:
     """Run the plant with the engine its features need (see the module docstring)."""
-    needs_des = (plant.dispatch != "fifo" or plant.hours_factor is not None or plant.conwip is not None or plant.sync_streams
+    needs_des = (plant.dispatch != "fifo" or any(s.crew for s in plant.stages) or plant.hours_factor is not None or plant.conwip is not None or plant.sync_streams
                  or any(s.buffer is not None or s.pm_every_h for s in plant.stages))
     return simulate_des(plant) if needs_des else simulate_fifo(plant)
 
@@ -369,13 +515,9 @@ def simulate_fifo(plant: Plant) -> Result:
     w0, w1 = plant.warmup, plant.horizon
     batches: List[Batch] = []
     heap: list = []
-    t, bid = 0.0, 0
-    while t < plant.horizon:
-        b = Batch(bid, plant.products[bid % len(plant.products)], t)
-        batches.append(b)
-        heapq.heappush(heap, (t, bid, 0))
-        bid += 1
-        t += plant.release_every
+    for t, product, due in releases(plant):
+        batches.append(Batch(len(batches), product, t, due=due))
+        heapq.heappush(heap, (t, len(batches) - 1, 0))
 
     def credit(kind: str, st: StageStat, a: float, b: float):
         a, b = max(a, w0), min(b, w1)
@@ -521,12 +663,34 @@ def simulate_des(plant: Plant) -> Result:
         if b > a:
             setattr(stats[k], kind, getattr(stats[k], kind) + (b - a))
 
-    t, bid = 0.0, 0
-    while t < plant.horizon:
-        batches.append(Batch(bid, plant.products[bid % len(plant.products)], t))
-        push(t, "release", bid)
-        bid += 1
-        t += plant.release_every
+    for t, product, due in releases(plant):
+        batches.append(Batch(len(batches), product, t, due=due))
+        push(t, "release", len(batches) - 1)
+    # people: how many of each crew are busy, person-hours used in the window, and the next shift change already in the calendar
+    crews = plant.crews or {}
+    at_work, used, called = {c: 0.0 for c in crews}, {c: 0.0 for c in crews}, {}
+    needs = {c: [key for key in units if any(S[k].crew == c for k in served[key])] for c in crews}
+
+    def crew_ready(s, now):
+        """Are there enough free people for this stage now? If not, look again at the next shift change."""
+        if s.crew is None or crew_size(crews[s.crew], now) - at_work[s.crew] >= s.crew_n - 1e-9:
+            return True
+        if called.get(s.crew, -1.0) <= now:
+            called[s.crew] = _next_shift(crews[s.crew], now)
+            push(called[s.crew], "crew", s.crew)
+        return False
+
+    def call_crew(c, now):
+        """People of crew c are free: they go to the lot that has waited longest, one at a time."""
+        while True:
+            best = None
+            for key in needs[c]:
+                if any(u["state"] == "idle" for u in units[key]):
+                    for k in served[key]:
+                        if queue[k] and S[k].crew == c and (best is None or (queue[k][0][0], k) < best[:2]) and _next_open(now, S[k]) <= now and crew_ready(S[k], now):
+                            best = (queue[k][0][0], k, key)
+            if best is None or not start_one(best[2], now):
+                return
 
     def has_room(k, now):
         s = S[k]
@@ -579,96 +743,115 @@ def simulate_des(plant: Plant) -> Result:
         push(end, "leave", i, k, None)
 
     def dispatch(key, now):
+        while start_one(key, now):
+            pass
+
+    def start_one(key, now):
+        """Starts one lot on a free unit of this resource. False when there is no lot, no unit or nobody to do it."""
         us = units[key]
         ks = served[key]
-        while True:
-            idle = [u for u in us if u["state"] == "idle"]
-            if not idle:
-                return
-            cand, retry = [], None
-            for k in ks:
-                if queue[k]:
-                    op = _next_open(now, S[k])
-                    if op <= now:
+        idle = [u for u in us if u["state"] == "idle"]
+        if not idle:
+            return False
+        cand, retry = [], None
+        for k in ks:
+            if queue[k]:
+                op = _next_open(now, S[k])
+                if op <= now:
+                    if crew_ready(S[k], now):
                         cand.append((queue[k][0][0], k))
-                    else:
-                        retry = op if retry is None else min(retry, op)
-            if not cand:
-                if retry is not None:
-                    push(retry, "open", key)
-                return
-            _, k = min(cand)
-            u = min(idle, key=lambda x: x["free_at"])        # the resource idle the longest (same choice as the FIFO engine)
-            pos = 0
-            old = queue[k][0][0]
-            if plant.dispatch == "same_product_first" and u["last"] is not None and S[k].changeover > 0 \
-                    and not (plant.dispatch_max_wait_h is not None and now - old > plant.dispatch_max_wait_h):
-                for j, (_t, bi) in enumerate(queue[k]):      # oldest waiting lot of the product this unit last made
-                    if batches[bi].product == u["last"]:
-                        pos = j
-                        break
-            if plant.dispatch == "edd":                    # earliest due date first (Suri, UCSB notes: EDD minimises maximum lateness on one machine)
-                pos = min(range(len(queue[k])), key=lambda j: (plant.due_date(batches[queue[k][j][1]]), queue[k][j][0]))
-            elif plant.dispatch == "spt":                  # shortest processing time at this stage first
-                pos = min(range(len(queue[k])), key=lambda j: (plant.mean_hours(S[k], batches[queue[k][j][1]].product), queue[k][j][0]))
-            elif plant.dispatch == "cr":                   # smallest critical ratio first: (due - now) / remaining nominal work
-                pos = min(range(len(queue[k])), key=lambda j: ((plant.due_date(batches[queue[k][j][1]]) - now) / max(plant.remaining_work(k, batches[queue[k][j][1]].product), 1e-9), queue[k][j][0]))
-            _, i = queue[k].pop(pos)
-            b, s = batches[i], S[k]
-            rec = cur_trace[i]
-            start = now
-            wait = start - rec[1]
-            cur = start
-            if s.pm_every_h and u.get("since_pm", 0.0) >= s.pm_every_h:
-                for kind, x, y in _spans(s, "pm", cur, s.pm_hours):       # preventive maintenance before the next lot
+                else:
+                    retry = op if retry is None else min(retry, op)
+        if not cand:
+            if retry is not None:
+                push(retry, "open", key)
+            return False
+        _, k = min(cand)
+        u = min(idle, key=lambda x: x["free_at"])        # the resource idle the longest (same choice as the FIFO engine)
+        pos = 0
+        old = queue[k][0][0]
+        if plant.dispatch == "same_product_first" and u["last"] is not None and S[k].changeover > 0 \
+                and not (plant.dispatch_max_wait_h is not None and now - old > plant.dispatch_max_wait_h):
+            for j, (_t, bi) in enumerate(queue[k]):      # oldest waiting lot of the product this unit last made
+                if batches[bi].product == u["last"]:
+                    pos = j
+                    break
+        if plant.dispatch == "edd":                    # earliest due date first (Suri, UCSB notes: EDD minimises maximum lateness on one machine)
+            pos = min(range(len(queue[k])), key=lambda j: (plant.due_date(batches[queue[k][j][1]]), queue[k][j][0]))
+        elif plant.dispatch == "spt":                  # shortest processing time at this stage first
+            pos = min(range(len(queue[k])), key=lambda j: (plant.mean_hours(S[k], batches[queue[k][j][1]].product), queue[k][j][0]))
+        elif plant.dispatch == "cr":                   # smallest critical ratio first: (due - now) / remaining nominal work
+            pos = min(range(len(queue[k])), key=lambda j: ((plant.due_date(batches[queue[k][j][1]]) - now) / max(plant.remaining_work(k, batches[queue[k][j][1]].product), 1e-9), queue[k][j][0]))
+        _, i = queue[k].pop(pos)
+        b, s = batches[i], S[k]
+        rec = cur_trace[i]
+        start = now
+        wait = start - rec[1]
+        cur = start
+        team = crews[s.crew] if s.crew is not None else None
+
+        def spans(kind, a, d):
+            out = _spans(s, kind, a, d, team)
+            if team:
+                used[s.crew] += s.crew_n * sum(max(0.0, min(y, w1) - max(x, w0)) for _, x, y in out)
+                worked[0] += sum(y - x for _, x, y in out)
+            return out
+        worked = [0.0]
+        if s.pm_every_h and u.get("since_pm", 0.0) >= s.pm_every_h:
+            for kind, x, y in spans("pm", cur, s.pm_hours):       # preventive maintenance before the next lot
+                credit(kind, k, x, y)
+                cur = y
+            u["since_pm"] = 0.0
+        if u["last"] is not None and u["last"] != b.product and s.changeover > 0:
+            for kind, x, y in spans("setup", cur, s.changeover):
+                credit(kind, k, x, y)
+                cur = y
+        u["last"] = b.product
+        if s.shortage_p and rs(i, k, "shortage").random() < s.shortage_p:
+            m = _gamma(rs(i, k, "shortage_h"), s.shortage_hours, 0.5)
+            if w0 <= cur < w1:
+                stats[k].short_lots += 1
+                stats[k].short_hours += m
+            for kind, x, y in spans("short", cur, m):
+                if kind == "repair":
+                    credit(kind, k, x, y)
+                cur = y
+        rec[2] = cur
+        worked[0] = 0.0
+        dur = _gamma(rs(i, k, "dur"), plant.mean_hours(s, b.product), s.cv)
+        while True:
+            for kind, x, y in spans("busy", cur, dur):
+                credit(kind, k, x, y)
+                cur = y
+            u["since_pm"] = u.get("since_pm", 0.0) + dur
+            if s.breakdown_p and rs(i, k, "breakdown").random() < min(1.0, s.breakdown_p * (1.0 + s.wear_per_100h * u["since_pm"] / 100.0)):
+                r = _gamma(rs(i, k, "repair"), s.repair, 0.5)
+                for kind, x, y in spans("repair", cur, r):
                     credit(kind, k, x, y)
                     cur = y
-                u["since_pm"] = 0.0
-            if u["last"] is not None and u["last"] != b.product and s.changeover > 0:
-                for kind, x, y in _spans(s, "setup", cur, s.changeover):
-                    credit(kind, k, x, y)
-                    cur = y
-            u["last"] = b.product
-            if s.shortage_p and rs(i, k, "shortage").random() < s.shortage_p:
-                m = _gamma(rs(i, k, "shortage_h"), s.shortage_hours, 0.5)
+            low = _yield_low(rs(i, k, "yield"), s)
+            if low and w0 <= cur < w1:
+                stats[k].low_yield += 1
+            if low or (s.retest_p and rs(i, k, "retest").random() < s.retest_p):
+                dur = _gamma(rs(i, k, "dur"), plant.mean_hours(s, b.product), s.cv)
                 if w0 <= cur < w1:
-                    stats[k].short_lots += 1
-                    stats[k].short_hours += m
-                for kind, x, y in _spans(s, "short", cur, m):
-                    if kind == "repair":
-                        credit(kind, k, x, y)
-                    cur = y
-            rec[2] = cur
-            dur = _gamma(rs(i, k, "dur"), plant.mean_hours(s, b.product), s.cv)
-            while True:
-                for kind, x, y in _spans(s, "busy", cur, dur):
-                    credit(kind, k, x, y)
-                    cur = y
-                u["since_pm"] = u.get("since_pm", 0.0) + dur
-                if s.breakdown_p and rs(i, k, "breakdown").random() < min(1.0, s.breakdown_p * (1.0 + s.wear_per_100h * u["since_pm"] / 100.0)):
-                    r = _gamma(rs(i, k, "repair"), s.repair, 0.5)
-                    for kind, x, y in _spans(s, "repair", cur, r):
-                        credit(kind, k, x, y)
-                        cur = y
-                low = _yield_low(rs(i, k, "yield"), s)
-                if low and w0 <= cur < w1:
-                    stats[k].low_yield += 1
-                if low or (s.retest_p and rs(i, k, "retest").random() < s.retest_p):
-                    dur = _gamma(rs(i, k, "dur"), plant.mean_hours(s, b.product), s.cv)
-                    if w0 <= cur < w1:
-                        stats[k].reruns += 1
-                    stats[k].rerun_hours += max(0.0, min(cur + dur, w1) - max(cur, w0))
-                    continue
-                break
-            rec[3] = rec[4] = cur
-            b.waits[s.name] = wait
-            if w0 <= rec[1] < w1:
-                stats[k].wait += wait
-                stats[k].batches += 1
-                stats[k].max_queue_wait = max(stats[k].max_queue_wait, wait)
-            u["state"], u["batch"], u["k"] = "busy", i, k
-            push(cur, "done", i, k, u)
-            release_blocked(k, now)
+                    stats[k].reruns += 1
+                stats[k].rerun_hours += max(0.0, min(cur + dur, w1) - max(cur, w0))
+                continue
+            break
+        rec[3] = rec[4] = cur
+        b.waits[s.name] = wait
+        if w0 <= rec[1] < w1:
+            stats[k].wait += wait
+            stats[k].batches += 1
+            stats[k].max_queue_wait = max(stats[k].max_queue_wait, wait)
+        u["state"], u["batch"], u["k"] = "busy", i, k
+        if s.crew is not None:
+            at_work[s.crew] += s.crew_n
+            b.away[k] = max(0.0, cur - rec[2] - worked[0])
+        push(cur, "done", i, k, u)
+        release_blocked(k, now)
+        return True
 
     def release_blocked(k, now):
         """A slot in front of stage k may have opened: let waiting lots in, oldest first."""
@@ -730,7 +913,14 @@ def simulate_des(plant: Plant) -> Result:
                 inside[0] += 1
                 admit(i, now)
         elif kind == "done":
+            c = S[a[1]].crew
+            if c is not None:
+                at_work[c] -= S[a[1]].crew_n
             advance(a[0], a[1], a[2], now)
+            if c is not None:
+                call_crew(c, now)
+        elif kind == "crew":
+            call_crew(a[0], now)
         elif kind == "leave":
             advance(a[0], a[1], a[2], now)
         elif kind == "open":
@@ -739,4 +929,4 @@ def simulate_des(plant: Plant) -> Result:
         for k in range(n):
             if blocked[k]:
                 release_blocked(k, now)
-    return Result(batches, stats, w1 - w0, w1)
+    return Result(batches, stats, w1 - w0, w1, {c: {"used": used[c], "there": crew_hours(crews[c], w0, w1)} for c in crews})

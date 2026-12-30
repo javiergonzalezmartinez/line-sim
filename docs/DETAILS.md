@@ -1,11 +1,15 @@
 # How each part works
 
-Reference for every feature: the four factories first, then everything in the order it was built (M1 to M75): what it does, the command, where the method comes from, what the tests check and what is **not modelled**. All data is synthetic and every number in the examples is illustrative. For a short introduction see the [README](../README.md); for one line per page see [OVERVIEW](OVERVIEW.md).
+Reference for every feature: the five factories first, then everything in the order it was built (M1 to M75): what it does, the command, where the method comes from, what the tests check and what is **not modelled**. All data is synthetic and every number in the examples is illustrative. For a short introduction see the [README](../README.md); for one line per page see [OVERVIEW](OVERVIEW.md).
 
 <details><summary>Contents</summary>
 
 - [The factories](#the-factories)
 - [What to improve first](#what-to-improve-first)
+- [The limit of the plant, and a stopped machine](#the-limit-of-the-plant-and-a-stopped-machine)
+- [People and shifts](#people-and-shifts)
+- [Which orders will be late](#which-orders-will-be-late)
+- [A plant from a production log](#a-plant-from-a-production-log)
 - [Whole-plant model (plantsim)](#whole-plant-model-plantsim)
 - [Signal and transaction layer](#signal-and-transaction-layer)
 - [Deeper model (stage 3)](#deeper-model-stage-3)
@@ -75,15 +79,17 @@ Reference for every feature: the four factories first, then everything in the or
 | `automotive.json` | one rack of 60 parts | coils, stamping, robot welding, geometry check, e-coat, assembly, end-of-line test, just-in-time delivery | one press line that changes dies |
 | `food.json` | 5,000 litres of milk, about 40,000 cups | tanker, intake laboratory, silos, pasteuriser, fermentation tanks, fruit mixing, cup filling, cold store, microbiology release | three fermentation tanks of about 7 hours |
 | `home_care.json` | 10,000 litres, about 8,000 bottles | raw materials, dosing, mixers, storage tanks, bottling lines, palletising, warehouse | changeovers of the bottling lines, four products |
+| `assembly.json` | one rack of 20 bicycles | parts, wheels, frames, final assembly, road test, packing | the assemblers: the same people move between four kinds of bench |
 
 ![Automotive](img/view3d_automotive.png)
 
-They are generic processes written for this project with invented names and **illustrative** numbers. They do not describe any company, brand or site, and no source was used for the times. The release interval of the three newer ones was chosen so that one resource is close to its limit; with more slack nothing queues and there is nothing to learn. `tests/test_plants.py` checks the claim made about each one (8 seeds):
+They are generic processes written for this project with invented names and **illustrative** numbers. They do not describe any company, brand or site, and no source was used for the times. The release interval of the four newer ones was chosen so that one resource is close to its limit; with more slack nothing queues and there is nothing to learn. `tests/test_plants.py` checks the claim made about each one (8 seeds):
 
 - **Automotive**: a second press, half the die change time or `same_product_first` each cut about 0.9 of 2.6 days of lead time. The rule costs nothing to buy.
 - **Food**: a fourth fermentation tank cuts about 0.4 of 3.8 days; a third filler does nothing clear. Half of the release time of microbiology would cut more, if the method allowed it.
 - **Home care**: a fourth line or half the changeover each cut about 0.75 of 3.3 days, a third mixer about 0.1. The mixers wait because the storage tanks are full. Grouping products does not help here: the tanks hold too few lots to choose from.
 - **Pharma**: laboratories and QA open day and night cut the lead time by a third.
+- **Assembly** (12 seeds): one more person in every shift cuts about 1.0 of 3.3 days, half the changeover about 0.6, another assembly bench about 0.2. The most loaded machine is at 23%: looking only at machines, this plant has no problem.
 
 A result worth looking at: in the automotive plant, **halving the wait in the coil store makes things worse** (lead time +0.8 days). The wait shuffles the coils, so by luck some lots of the same part follow each other: 75% of the lots need a die change. With half the wait the parts keep their strict rotation and 84% do. The press was living off the disorder; `same_product_first` does it on purpose.
 
@@ -95,13 +101,15 @@ Keys that these plants use: `vehicle` on move stages (pipes and conveyors keep t
 
 ![What to improve first](img/levers.png)
 
-Takes the plant and tries every single improvement on its own: one more machine, tank or vehicle where the nominal load is 50% or more; half the changeover or half the breakdowns where they weigh; closed calendars open day and night; same product first in the queues; one more place in the buffers; half of a long planned wait. Each candidate runs over the same seeds as the plant as it is, and the page ranks the paired differences with 95% intervals. The list of candidates and the nominal loads are computed twice, in `plantsim/levers.py` and in `engine.js`, and a test compares them on eight plants.
+Takes the plant and tries every single improvement on its own: one more machine, tank or vehicle where the nominal load is 50% or more; half the changeover or half the breakdowns where they weigh; closed calendars open day and night; same product first in the queues; one more place in the buffers; half of a long planned wait. Each candidate runs over the same seeds as the plant as it is, and the page ranks the paired differences with 95% intervals. The list of candidates and the nominal loads are computed twice, in `plantsim/levers.py` and in `engine.js`, and a test compares them on nine plants. Where people do the work, a changeover also counts by what it takes from them.
 
 It is the first step of the theory of constraints with numbers attached: find what limits the flow, relieve it, look again. Read it with care: costs and feasibility are not modelled (a fermentation cannot be halved), with 15 candidates one can look clear by chance, and two improvements together are not the sum of both. Check the winner with `--whatif` and more seeds.
 
 ### Road map, money and report
 
 `python3 -m plantsim examples/automotive.json --roadmap-view roadmap.html` repeats that search: it applies the best clear improvement, looks again with it in place, and stops after `--roadmap-steps` (5) or when nothing else is clear. An improvement without a new machine goes first if it gives at least 85% of the best effect; `--no-buy` leaves the purchases out. It is greedy, so it misses a pair that only helps together.
+
+`--combine-view combination.html` looks for that: every improvement on its own, every pair of the best twelve, the best pairs with one more, up to `--combine-max` (3), with four seeds each, and the best of each size again with twelve. With two equal machines in a row, both short of capacity, the road map finds nothing (helping one only moves the queue) and this finds the pair. In the automotive plant, half the wait for coils makes things worse on its own, and helps with a second press. `--budget 20000` keeps the sets that cost that or less, among the improvements with a cost.
 
 Nothing is said about money until the config has the amounts. They are yours, no example has them:
 
@@ -117,12 +125,35 @@ Value per year = clear extra lots x 52 x margin + clear reduction of lots in the
 
 The stop is a field of the stage, `"stop": [from_hour, hours]`, and works in both engines: no lot starts, and a lot inside waits until it is over. The method is in the docstring of `plantsim/limits.py`.
 
+## People and shifts
+
+    "crews": {"Assemblers": {"shifts": [[6, 14, 6], [14, 22, 6]], "workdays": 5}},
+    ... {"name": "Bicycle assembly", "kind": "process", "servers": 5, "hours": 5.5, "crew": "Assemblers", "crew_n": 2}
+
+A stage with a `crew` needs `crew_n` people of that group from the start of a lot to its end, changeover and repair included. 0.5 means that one person looks after two machines. When people are free they go to the lot that has waited longest, in any of their stages. Off shift the work stops where it is and goes on when there are enough people again. A shift may cross midnight (`[22, 6, 2]`).
+
+The summary and the pages name a group as the bottleneck when it is the busiest resource, `--levers-view` tries one more person in every shift, and the 3D page has a slider for each group, its use, and the groups in the editor. Tests: one person for two machines makes what one machine makes; with equal shifts nobody works more hours than they are there; both engines agree lot by lot. When the next shift is smaller, what is already started goes on, so a group can show a little over 100%. Not modelled: skills, breaks other than between shifts, absences, walking time, overtime.
+
+`release` limits the hours when lots enter (`{"window": [6, 22], "workdays": 5, "breaks": [[13, 14]]}`); `release_every` then counts open hours. `arrivals` replaces the rhythm by a list of `[hour, product, due]`.
+
+## Which orders will be late
+
+    python3 -m plantsim examples/automotive.json --orders examples/orders.csv --orders-start "2027-01-11 06:00" --orders-view orders.html
+
+![Orders](img/orders.png)
+
+The list is a CSV or an .xlsx with one row per order: order and due date, and if possible product, lots or units, and the date from which it can start. English or Spanish names. The orders go through the plant 20 times with its breakdowns, changeovers and shifts, starting full (`--orders-empty` for an empty plant), and three plans are compared over the same seeds: as listed, earliest due date first, and grouping the same product. An order is on time when it is late in fewer than 10% of the runs, late over 50%, at risk in between.
+
+Earliest due date first is not always the best: it keeps the worst delay small, but with more work than capacity it can make every order a little late. The page therefore shows both, how many are late and how late the worst one is. The method and its limits are in the docstring of `plantsim/orders.py`; "Pedidos" on the 3D page does the same (`orders.js`), and a test compares both order by order. It knows nothing about missing material or people on leave, and rejected lots are counted apart, not made again.
+
 ## A plant from a production log
 
     python3 -m plantsim examples/home_care.json --log-csv log.csv
     python3 -m plantsim.lotlog log.csv --out my_plant.json --check fit.html
 
-The log is one row per lot and step: lot, stage, start and end, and if possible product and resource; English or Spanish column names, ISO or Spanish dates, date and time in two columns, or plain hours. It can be a CSV or an .xlsx workbook (`plantsim/xlsx.py`, standard library only); the header may be under a title or in another sheet. The method and its limits are in the docstring of `plantsim/lotlog.py`. Tested against plants whose answer is known: from the logs of the automotive, home-care and pharma plants it gives back every number of machines and every changeover within 10%. The lead time of the simulated plant was 5% to 12% short for pharma and food, up to 25% long for home care, and 25% to 40% long for automotive, which runs very close to its limit; throughput was within about 6%.
+The log is one row per lot and step: lot, stage, start and end, and if possible product and resource; English or Spanish column names, ISO or Spanish dates, date and time in two columns, or plain hours. Other names: `--columns "lot=Trace_ID,stage=Station_number"`, or choose them on the page. It can be a CSV or an .xlsx workbook (`plantsim/xlsx.py`, standard library only); the header may be under a title or in another sheet. The method and its limits are in the docstring of `plantsim/lotlog.py`. Tested against plants whose answer is known: from the logs of the automotive, home-care and pharma plants it gives back every number of machines and every changeover within 10%. The lead time of the simulated plant was 5% to 12% short for pharma and food, up to 25% long for home care, and 25% to 40% long for automotive, which runs very close to its limit; throughput was within about 6%.
+
+It also reads fast lines, where a piece takes minutes: consecutive small operations of a piece in the same station become one, people who take turns at a station count as the number that work at once, and lots that only enter in working hours get an entry calendar (`release`), with the machines closed at night when nothing ever starts then. Checked on the public log of a television assembly line (12 stations, 3,165 sets, not included here): 6.3 simulated minutes against 7.0, and 4,208 sets a week against 4,230.
 
 What it cannot see: breakdowns inside the recorded time, priorities, people, material, transport times. Over 30% of gap in lead time or throughput, it says that the fit is poor.
 
@@ -146,13 +177,16 @@ The light of each machine comes from the simulation: working, changeover, breakd
 
 The editor ("+ Crear la mía", or "Editar una copia" on any plant) builds a plant with a card per step; the floor plan is drawn automatically. It is kept in the browser (localStorage) and can be copied as JSON, which the Python commands accept, or loaded from a file.
 
-More panels (`plantsim/view3d/tools.js` and `limits.js`):
+The panels are in five groups, one at a time: Planta, Probar, Mejorar, Pedidos, Informe. Lead times are written in days, hours or minutes, whatever suits the plant. More panels (`plantsim/view3d/tools.js`, `limits.js`, `orders.js` and `usage.js`):
 
 - **"+ Desde un histórico"**: the method of `plantsim.lotlog` in the browser (`lotlog.js`; a test feeds both the same files). It takes an .xlsx workbook, a CSV with `;`, `,` or tabs, in UTF-8 or as Excel saves it, or rows pasted from a spreadsheet.
 - **"Qué hace cada máquina"**: a Gantt chart with one row per machine, in step with the clock of the 3D view. The colour is the product; a thin line marks closed hours. A tap on a bar says what it is and follows that lot.
 - **"Cuánto puede dar la planta"** and **"Y si se para una máquina"**: the method of `--capacity-view` and `--stop-view`, with 12 seeds.
+- **"La mejor combinación"**: the method of `--combine-view`, with the best sixteen improvements and ten sets, up to four changes, and a budget if you give the costs.
+- **"Qué pedidos llegarán tarde"**: see [orders](#which-orders-will-be-late).
+- **"OEE de cada máquina"** and **"Energía"**: the definitions of [M28](#m28-oee-decomposition-per-stage-synthetic) and [M25](#m25-energy-per-stage-and-per-lot-synthetic-placeholder-kw). There is no kW value until you write yours: working, and switched on without working (also used for changeovers and repairs).
 - **"Guardar escenario"**: up to eight per plant, kept in the browser, each simulated over the same 12 seeds as the base case. They are calculated again when the plant changes.
-- **"Reto"**: the target and the points are in `about.challenge`. Costs: another machine 3, open day and night 3, half a changeover, breakdowns or wait 2, queue rule 1. The seeds are fixed, so the same answer always gives the same result. A test checks that each challenge can be won, and not with a single change.
+- **"Reto"**: the target and the points are in `about.challenge`. Costs: another person in every shift 4, another machine 3, open day and night 3, half a changeover, breakdowns or wait 2, queue rule 1. The seeds are fixed, so the same answer always gives the same result. A test checks that each challenge can be won, and not with a single change.
 - **"Informe"**: the content of `--report`, with 12 seeds, for the plant as it is on screen, and saved as an A4 PDF by a small writer of our own (`pdf.js`, no library).
 
 Drawing only, not modelled: machine shapes, enlarged lots and vehicles, trucks, empty trips, and the path of pipes and conveyors (their time is the `hours` of the stage).

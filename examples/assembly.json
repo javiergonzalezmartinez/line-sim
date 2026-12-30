@@ -1,0 +1,607 @@
+{
+ "note": "FICTITIOUS plant: bicycles (wheels, frames, final assembly, road test, packing), where people move from one bench to another. Generic process, illustrative numbers, not any real site.",
+ "about": {
+  "title": "Bicycle assembly",
+  "challenge": {
+   "points": 3,
+   "days": 2.65
+  },
+  "lot": "one rack of 20 bicycles",
+  "unit": "bicycles",
+  "units_per_lot": 20,
+  "lesson": "There are benches to spare and people are missing. Buying another bench hardly changes anything; one more person in every shift, or half the changeover, empties the queues.",
+  "es": {
+   "title": "Montaje: bicicletas",
+   "lot": "un carro de 20 bicicletas",
+   "unit": "bicicletas",
+   "lesson": "Sobran bancos y faltan manos. Comprar otro banco apenas cambia nada; una persona más en cada turno, o cambiar de modelo en la mitad de tiempo, vacía las colas.",
+   "names": {
+    "City": "urbana",
+    "Mountain": "montaña",
+    "Electric": "eléctrica",
+    "Goods dock": "Muelle",
+    "Parts store": "Componentes",
+    "Wheels and frames": "Ruedas y cuadros",
+    "Final assembly": "Montaje final",
+    "Test and packing": "Prueba y embalaje",
+    "Finished bicycles": "Terminado",
+    "Shipping": "Expedición",
+    "Unload parts": "Descarga de componentes",
+    "Dock to parts store": "Muelle a componentes",
+    "Parts store wait": "Espera en componentes",
+    "Kits to wheels": "Componentes a ruedas",
+    "Wheel building": "Montaje de ruedas",
+    "Frame preparation": "Preparación de cuadros",
+    "Frames to final assembly": "Cuadros a montaje",
+    "Bicycle assembly": "Montaje de la bicicleta",
+    "Assembly to test": "Montaje a prueba",
+    "Road test": "Prueba de rodaje",
+    "Quality hold": "Retención de calidad",
+    "Packing": "Embalaje",
+    "Packing to finished": "Embalaje a terminado",
+    "Finished store": "Almacén de terminado",
+    "Finished to shipping": "Terminado a expedición",
+    "Truck departure": "Salida del camión",
+    "Forklifts": "Carretillas",
+    "Assemblers": "Montadores",
+    "Testers": "Probadores"
+   }
+  }
+ },
+ "products": [
+  "City",
+  "Mountain",
+  "Electric"
+ ],
+ "release_every": 3,
+ "release": {
+  "window": [
+   6,
+   22
+  ],
+  "workdays": 5
+ },
+ "horizon": 1848,
+ "warmup": 336,
+ "seed": 3,
+ "m_per_px": 0.3,
+ "speed_kmh": 6,
+ "handling_min": 4,
+ "crews": {
+  "Assemblers": {
+   "shifts": [
+    [
+     6,
+     14,
+     6
+    ],
+    [
+     14,
+     22,
+     6
+    ]
+   ],
+   "workdays": 5
+  },
+  "Testers": {
+   "shifts": [
+    [
+     6,
+     14,
+     1
+    ],
+    [
+     14,
+     22,
+     1
+    ]
+   ],
+   "workdays": 5
+  }
+ },
+ "layout": [
+  {
+   "id": "dock",
+   "name": "Goods dock",
+   "x": 20,
+   "y": 20,
+   "w": 150,
+   "h": 100
+  },
+  {
+   "id": "store",
+   "name": "Parts store",
+   "x": 210,
+   "y": 20,
+   "w": 200,
+   "h": 100,
+   "style": "store"
+  },
+  {
+   "id": "prep",
+   "name": "Wheels and frames",
+   "x": 450,
+   "y": 20,
+   "w": 250,
+   "h": 100
+  },
+  {
+   "id": "asm",
+   "name": "Final assembly",
+   "x": 420,
+   "y": 190,
+   "w": 280,
+   "h": 110
+  },
+  {
+   "id": "test",
+   "name": "Test and packing",
+   "x": 150,
+   "y": 190,
+   "w": 230,
+   "h": 110
+  },
+  {
+   "id": "fg",
+   "name": "Finished bicycles",
+   "x": 150,
+   "y": 370,
+   "w": 260,
+   "h": 100,
+   "style": "store"
+  },
+  {
+   "id": "ship",
+   "name": "Shipping",
+   "x": 450,
+   "y": 370,
+   "w": 200,
+   "h": 100
+  }
+ ],
+ "stages": [
+  {
+   "name": "Unload parts",
+   "kind": "process",
+   "loc": "dock",
+   "servers": 1,
+   "hours": 0.6,
+   "cv": 0.25,
+   "machine": "dock",
+   "load": "cases",
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "PLC",
+     "src": "Dock door sensor",
+     "text": "Door open, truck present"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Barcode scanner",
+     "text": "Parts label scanned, {lot}"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Goods receipt registered for {lot}"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Goods receipt posted against purchase order, MvT 101, doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Dock to parts store",
+   "kind": "move",
+   "pool": "Forklifts",
+   "servers": 2,
+   "cv": 0.25,
+   "events": [
+    {
+     "at": "start",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order created: dock to parts store, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Pallet {lot} picked up"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Pallet {lot} set down"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order confirmed"
+    }
+   ]
+  },
+  {
+   "name": "Parts store wait",
+   "kind": "wait",
+   "loc": "store",
+   "hours": 6,
+   "cv": 0.4,
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Parts for {lot} in bin, available"
+    }
+   ]
+  },
+  {
+   "name": "Kits to wheels",
+   "kind": "move",
+   "pool": "Forklifts",
+   "servers": 2,
+   "cv": 0.25,
+   "events": [
+    {
+     "at": "start",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order created: parts store to wheels and frames, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Kit {lot} picked up"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Kit {lot} set down"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order confirmed"
+    }
+   ]
+  },
+  {
+   "name": "Wheel building",
+   "kind": "process",
+   "loc": "prep",
+   "servers": 2,
+   "hours": 2.2,
+   "cv": 0.15,
+   "changeover": 0.2,
+   "breakdown_p": 0.04,
+   "repair": 1,
+   "machine": "generic",
+   "load": "rack",
+   "crew": "Assemblers",
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Goods issue to production order, MvT 261, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Wheel truing machine",
+     "text": "Program loaded for {p}"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Wheel truing machine",
+     "text": "40 wheels inside tolerance (simulated)"
+    }
+   ]
+  },
+  {
+   "name": "Frame preparation",
+   "kind": "process",
+   "loc": "prep",
+   "servers": 2,
+   "hours": 1.8,
+   "cv": 0.15,
+   "changeover": 0.2,
+   "machine": "press",
+   "crew": "Assemblers",
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Bearing press",
+     "text": "Force curve inside the envelope (simulated)"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Production order confirmation: frames, doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Frames to final assembly",
+   "kind": "move",
+   "vehicle": "conveyor",
+   "servers": 4,
+   "hours": 0.2,
+   "cv": 0.05,
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Hanging conveyor",
+     "text": "Conveyor running, {lot} on the belt"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Hanging conveyor",
+     "text": "{lot} at the end of the belt"
+    }
+   ]
+  },
+  {
+   "name": "Bicycle assembly",
+   "kind": "process",
+   "loc": "asm",
+   "servers": 5,
+   "hours": 5.5,
+   "cv": 0.15,
+   "changeover": 0.8,
+   "machine": "assembly",
+   "crew": "Assemblers",
+   "crew_n": 2,
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Pick to light",
+     "text": "Kit for {p} confirmed"
+    },
+    {
+     "at": 0.6,
+     "kind": "PLC",
+     "src": "Torque tool",
+     "text": "Torque recorded for 20 bicycles (simulated)"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Backflush: components consumed (simulated), doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Assembly to test",
+   "kind": "move",
+   "vehicle": "conveyor",
+   "servers": 4,
+   "hours": 0.15,
+   "cv": 0.05,
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Hanging conveyor",
+     "text": "Conveyor running, {lot} on the belt"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Hanging conveyor",
+     "text": "{lot} at the end of the belt"
+    }
+   ]
+  },
+  {
+   "name": "Road test",
+   "kind": "process",
+   "loc": "test",
+   "servers": 2,
+   "hours": 1.5,
+   "cv": 0.2,
+   "retest_p": 0.08,
+   "machine": "test",
+   "crew": "Testers",
+   "events": [
+    {
+     "at": "start",
+     "kind": "QA",
+     "src": "Roller bench",
+     "text": "Brakes and gears of {lot} under test"
+    },
+    {
+     "at": "end",
+     "kind": "QA",
+     "src": "Roller bench",
+     "text": "Results stored with the frame numbers of {lot}"
+    }
+   ]
+  },
+  {
+   "name": "Quality hold",
+   "kind": "hold",
+   "loc": "test",
+   "p": 0.05,
+   "hours": 8,
+   "cv": 0.4,
+   "reject_p": 0.15,
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "QA",
+     "src": "QA (simulated)",
+     "text": "{lot} blocked: adjustment check"
+    },
+    {
+     "at": "end",
+     "kind": "QA",
+     "src": "QA (simulated)",
+     "text": "{lot} released",
+     "if": "ok"
+    },
+    {
+     "at": "end",
+     "kind": "QA",
+     "src": "QA (simulated)",
+     "text": "{lot} REJECTED",
+     "if": "rejected"
+    }
+   ]
+  },
+  {
+   "name": "Packing",
+   "kind": "process",
+   "loc": "test",
+   "servers": 1,
+   "hours": 1.1,
+   "cv": 0.1,
+   "machine": "palletiser",
+   "load": "cases",
+   "crew": "Assemblers",
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Box former",
+     "text": "Boxes for {p}"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Goods receipt for production order, MvT 101, doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Packing to finished",
+   "kind": "move",
+   "pool": "Forklifts",
+   "servers": 2,
+   "cv": 0.25,
+   "events": [
+    {
+     "at": "start",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order created: packing to finished store, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Pallet {lot} picked up"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Pallet {lot} set down"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order confirmed"
+    }
+   ]
+  },
+  {
+   "name": "Finished store",
+   "kind": "wait",
+   "loc": "fg",
+   "hours": 5,
+   "cv": 0.4,
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Pallet {lot} in bin, available"
+    }
+   ]
+  },
+  {
+   "name": "Finished to shipping",
+   "kind": "move",
+   "pool": "Forklifts",
+   "servers": 2,
+   "cv": 0.25,
+   "events": [
+    {
+     "at": "start",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order created: finished store to shipping, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Pallet {lot} picked up"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Pallet {lot} set down"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order confirmed"
+    }
+   ]
+  },
+  {
+   "name": "Truck departure",
+   "kind": "wave",
+   "loc": "ship",
+   "waves": [
+    9,
+    17
+   ],
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Outbound delivery created, doc {doc}"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Scanner at truck door",
+     "text": "Pallet {lot} scanned onto truck"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Goods issue posted for outbound delivery, doc {doc}"
+    }
+   ]
+  }
+ ]
+}

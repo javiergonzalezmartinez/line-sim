@@ -5,7 +5,8 @@ from plantsim import cli, page
 
 EX = "examples/"
 FAST = {"--reps-view": ["--max-reps", "5"], "--calibrate-view": ["--calibrate-truth", "10"], "--rework-view": ["--rework-probs", "0,0.2"],
-        "--pm-sweep": ["--pm-intervals", "100"], "--conwip-sweep": ["--cards", "6"], "--dispatch-sweep": ["--guards", "24"], "--whatif-view": ["--whatif", EX + "pharma_flow.json"]}
+        "--pm-sweep": ["--pm-intervals", "100"], "--conwip-sweep": ["--cards", "6"], "--dispatch-sweep": ["--guards", "24"], "--whatif-view": ["--whatif", EX + "pharma_flow.json"],
+        "--orders-view": ["--orders", "examples/orders.csv", "--orders-start", "2027-01-11 06:00"], "--combine-view": ["--combine-max", "2"]}
 CONFIG = {"--rules-sweep": "rules.json", "--process-view": "dashboard_demo.json", "--process-values": "dashboard_demo.json"}
 
 
@@ -92,7 +93,7 @@ class Mistakes(unittest.TestCase):
         self.assertEqual(rc, 0); self.assertIn("did you mean 'warmup'?", err)
 
     def test_shipped_examples_have_no_unknown_keys(self):
-        for f in sorted(os.listdir("examples")):
+        for f in sorted(x for x in os.listdir("examples") if x.endswith(".json")):
             if f.endswith(".json") and "stages" in json.loads(read(EX + f)):
                 self.assertEqual(run(EX + f)[2], "", f)
 
