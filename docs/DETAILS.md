@@ -1,9 +1,11 @@
 # How each part works
 
-Reference for every feature, in the order it was built (M1 to M75): what it does, the command, where the method comes from, what the tests check and what is **not modelled**. All data is synthetic and every number in the examples is illustrative. For a short introduction see the [README](../README.md); for one line per page see [OVERVIEW](OVERVIEW.md).
+Reference for every feature: the four factories first, then everything in the order it was built (M1 to M75): what it does, the command, where the method comes from, what the tests check and what is **not modelled**. All data is synthetic and every number in the examples is illustrative. For a short introduction see the [README](../README.md); for one line per page see [OVERVIEW](OVERVIEW.md).
 
 <details><summary>Contents</summary>
 
+- [The factories](#the-factories)
+- [What to improve first](#what-to-improve-first)
 - [Whole-plant model (plantsim)](#whole-plant-model-plantsim)
 - [Signal and transaction layer](#signal-and-transaction-layer)
 - [Deeper model (stage 3)](#deeper-model-stage-3)
@@ -65,6 +67,38 @@ Reference for every feature, in the order it was built (M1 to M75): what it does
 
 </details>
 
+## The factories
+
+| File | Lot | Flow | What limits it |
+|---|---|---|---|
+| `pharma_flow.json` | one batch | dock, quarantine and sampling, dispensing, granulation, compression, coating, packaging, laboratory release, dispatch | the opening hours of the laboratories and QA |
+| `automotive.json` | one rack of 60 parts | coils, stamping, robot welding, geometry check, e-coat, assembly, end-of-line test, just-in-time delivery | one press line that changes dies |
+| `food.json` | 5,000 litres of milk, about 40,000 cups | tanker, intake laboratory, silos, pasteuriser, fermentation tanks, fruit mixing, cup filling, cold store, microbiology release | three fermentation tanks of about 7 hours |
+| `home_care.json` | 10,000 litres, about 8,000 bottles | raw materials, dosing, mixers, storage tanks, bottling lines, palletising, warehouse | changeovers of the bottling lines, four products |
+
+![Automotive](img/view3d_automotive.png)
+
+They are generic processes written for this project with invented names and **illustrative** numbers. They do not describe any company, brand or site, and no source was used for the times. The release interval of the three newer ones was chosen so that one resource is close to its limit; with more slack nothing queues and there is nothing to learn. `tests/test_plants.py` checks the claim made about each one (8 seeds):
+
+- **Automotive**: a second press, half the die change time or `same_product_first` each cut about 0.9 of 2.6 days of lead time. The rule costs nothing to buy.
+- **Food**: a fourth fermentation tank cuts about 0.4 of 3.8 days; a third filler does nothing clear. Half of the release time of microbiology would cut more, if the method allowed it.
+- **Home care**: a fourth line or half the changeover each cut about 0.75 of 3.3 days, a third mixer about 0.1. The mixers wait because the storage tanks are full. Grouping products does not help here: the tanks hold too few lots to choose from.
+- **Pharma**: laboratories and QA open day and night cut the lead time by a third.
+
+A result worth looking at: in the automotive plant, **halving the wait in the coil store makes things worse** (lead time +0.8 days). The wait shuffles the coils, so by luck some lots of the same part follow each other: 75% of the lots need a die change. With half the wait the parts keep their strict rotation and 84% do. The press was living off the disorder; `same_product_first` does it on purpose.
+
+Keys that these plants use: `vehicle` on move stages (pipes and conveyors keep their `hours`, forklifts and AGVs take the time from the layout), `about` (title, what a lot is, names in Spanish), `fefo` (which stock the FEFO/FIFO view follows; in the food plant, finished lots with 25 to 35 days of shelf life).
+
+## What to improve first
+
+`python3 -m plantsim examples/automotive.json --levers-view levers.html --seeds 20`
+
+![What to improve first](img/levers.png)
+
+Takes the plant and tries every single improvement on its own: one more machine, tank or vehicle where the nominal load is 50% or more; half the changeover or half the breakdowns where they weigh; closed calendars open day and night; same product first in the queues; one more place in the buffers; half of a long planned wait. Each candidate runs over the same seeds as the plant as it is, and the page ranks the paired differences with 95% intervals. The list of candidates and the nominal loads are computed twice, in `plantsim/levers.py` and in `engine.js`, and a test compares them on eight plants.
+
+It is the first step of the theory of constraints with numbers attached: find what limits the flow, relieve it, look again. Read it with care: costs and feasibility are not modelled (a fermentation cannot be halved), with 15 candidates one can look clear by chance, and two improvements together are not the sum of both. Check the winner with `--whatif` and more seeds.
+
 ## Whole-plant model (plantsim)
 Batch flow of a fictitious oral-solid-dose plant, warehouse receipt to dispatch: receipt and quarantine, QC sampling and release (day shift), dispensing, granulation, compression, coating, packaging, QC lab release (retests), QA record review, dispatch waves. Changeover and cleaning when the product changes, breakdowns, working calendars.
 
@@ -79,9 +113,11 @@ Use `examples/pharma_flow.json` for the material flow (dock, warehouse quarantin
 
 ![3D view](img/view3d.png)
 
-One offline HTML file (page text in Spanish) on the same `engine.js` as the 2D view: orbit and zoom, a 2D plan button, tap a lot to follow it, and live parameters compared with the base case. three.js r128 (MIT, in `plantsim/vendor`) is inlined. It draws the `pharma_flow.json` floor plan and refuses other layouts.
+One offline HTML file (page text in Spanish) on the same `engine.js` as the 2D view: orbit and zoom, a 2D plan button, tap a lot to follow it, and live parameters compared with the base case. three.js r128 (MIT, in `plantsim/vendor`) is inlined. It draws any plant: rooms, aisles and doors come from the layout, the machines from the key `machine` of each stage (or a guess from its name), the look of the lots from `load`. `--view3d-with b.json,c.json` puts more plants in the same page.
 
-The light of each machine comes from the simulation: working, changeover, breakdown, preventive maintenance, blocked or idle. Drawing only, not modelled: machine shapes, enlarged lots and forklifts, trucks and empty forklift trips.
+The light of each machine comes from the simulation: working, changeover, breakdown, preventive maintenance, blocked or idle. Tanks take the colour of the product they hold. The button "Qué mejoro primero" runs the candidates of `--levers-view` in the browser with 12 seeds each; a result can be applied and the search repeated, which shows how the limit moves to the next resource.
+
+Drawing only, not modelled: machine shapes, enlarged lots and vehicles, trucks, empty trips, and the path of pipes and conveyors (their time is the `hours` of the stage).
 
 Tests: `python3 -m unittest discover -s tests -t .` and `node --test tests/`. The JS engine is checked against Python: every lot finishes at the same time with randomness off, for the plain flow, finite buffers, each queue rule, CONWIP, maintenance, product times and all of them together; with randomness on, means over 20 to 30 seeds agree within a few percent. Only `sync_streams` is not in the JS engine (it pairs random draws between scenarios and does not change the plant).
 

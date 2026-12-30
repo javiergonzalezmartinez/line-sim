@@ -1,4 +1,4 @@
-import re, unittest
+import json, os, re, unittest
 from plantsim.cli import load
 from plantsim.model import simulate
 from plantsim.view import to_config
@@ -8,7 +8,7 @@ from plantsim.view3d import config, render
 class View3dTests(unittest.TestCase):
     def test_page_is_complete_and_offline(self):
         h = render(load("examples/pharma_flow.json"))
-        for k in ("THREE", "ORBIT", "ENGINE", "CONFIG", "APP"):
+        for k in ("THREE", "ORBIT", "MACHINES", "ENGINE", "CONFIG", "APP"):
             self.assertFalse(f"%%{k}%%" in h, k)
         self.assertEqual(re.findall(r"<(?:script|link|img)[^>]+(?:src|href)=", h), [])
         self.assertTrue("default-src 'none'" in h)
@@ -26,6 +26,27 @@ class View3dTests(unittest.TestCase):
         for f in (config, to_config):
             self.assertEqual({s["kind"] for s in config(p)["stages"] if s.get("capacity") is not None}, {"wait"})
 
-    def test_other_layouts_are_refused(self):
-        with self.assertRaises(ValueError):
-            render(load("examples/pharma.json"))
+    def test_any_plant_and_several_in_one_page(self):
+        names = ("pharma", "seed_scenario", "automotive", "food", "home_care")          # the first one has no floor plan at all
+        h = render([load(f"examples/{n}.json") for n in names])
+        plants = json.loads(re.search(r"^const PLANTS=(.*);</script>$", h, flags=re.M).group(1).replace("<\\/", "</"))
+        self.assertEqual(len(plants), len(names))
+        for p in plants:
+            rooms = {l["id"] for l in p["layout"]}
+            for s in p["stages"]:
+                self.assertTrue(s["kind"] == "move" or s["loc"] in rooms, s["name"])
+
+    def test_every_machine_and_load_named_in_the_examples_has_a_shape(self):
+        with open("plantsim/view3d/machines.js", encoding="utf-8") as f:
+            js = f.read()
+        shapes = set(re.findall(r"^  (\w+)\(g(?:, c)?\) \{", js, flags=re.M)) | set(re.findall(r"^  (\w+)\(\) \{", js, flags=re.M))
+        for f in sorted(os.listdir("examples")):
+            for s in json.loads(read("examples/" + f)).get("stages", []):
+                for key in ("machine", "load"):
+                    if key in s:
+                        self.assertIn(s[key], shapes, (f, s["name"]))
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()

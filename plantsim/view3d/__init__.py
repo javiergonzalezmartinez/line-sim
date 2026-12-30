@@ -1,14 +1,13 @@
-"""3D plant view (with a 2D plan button) on the same engine.js as the 2D view. One offline HTML file; three.js r128 (MIT) is inlined from plantsim/vendor.
-The page text is in Spanish. Machine shapes, trucks and empty forklift trips are drawing only: the model does not compute them."""
+"""3D view of one or several plants (with a 2D plan button) on the same engine.js as the 2D view. One offline HTML file; three.js r128 (MIT) is
+inlined from plantsim/vendor. The page text is in Spanish; names come from the plant key `about` ("es": {"names": {...}}).
+The shapes (machines.js), trucks, empty trips and the path of pipes and belts are drawing only: the model does not compute them."""
 from __future__ import annotations
 import json, os, re
+from typing import Sequence, Union
 from ..model import Plant
 from ..view import engine_source, to_config
 
 HERE = os.path.dirname(__file__)
-# The scene draws this floor plan (three rows of rooms, two aisles): other layouts need their own drawing.
-ROOMS = ("dock", "rmwh", "disp", "inter", "gran", "comp", "coat", "pack", "fg", "ship")
-RESOURCES = ("Dispensing", "Granulation + drying", "Compression", "Coating", "Packaging", "Forklifts")
 
 
 def _read(*parts):
@@ -17,10 +16,8 @@ def _read(*parts):
 
 
 def config(plant: Plant) -> dict:
+    """The plant for the page. Finite buffers become an option that the visitor can switch off."""
     cfg = to_config(plant)
-    names = {s.pool or s.name for s in plant.stages}
-    if tuple(l["id"] for l in cfg["layout"]) != ROOMS or not names.issuperset(RESOURCES):
-        raise ValueError("the 3D view needs the layout and stages of examples/pharma_flow.json; use --view for other plants")
     cfg["bufOn"] = any(s.get("buffer") is not None for s in cfg["stages"])
     for s in cfg["stages"]:
         if s.get("buffer") is not None:
@@ -28,7 +25,8 @@ def config(plant: Plant) -> dict:
     return cfg
 
 
-def render(plant: Plant) -> str:
-    parts = {"THREE": _read("..", "vendor", "three.r128.min.js"), "ORBIT": _read("..", "vendor", "OrbitControls.r128.js"),
-             "ENGINE": engine_source(), "CONFIG": json.dumps(config(plant)).replace("</", "<\\/"), "APP": _read("app.js")}
-    return re.sub(r"%%(THREE|ORBIT|ENGINE|CONFIG|APP)%%", lambda m: parts[m.group(1)], _read("page.html"))
+def render(plants: Union[Plant, Sequence[Plant]]) -> str:
+    plants = [plants] if isinstance(plants, Plant) else list(plants)
+    parts = {"THREE": _read("..", "vendor", "three.r128.min.js"), "ORBIT": _read("..", "vendor", "OrbitControls.r128.js"), "MACHINES": _read("machines.js"),
+             "ENGINE": engine_source(), "CONFIG": json.dumps([config(p) for p in plants]).replace("</", "<\\/"), "APP": _read("app.js")}
+    return re.sub(r"%%(THREE|ORBIT|MACHINES|ENGINE|CONFIG|APP)%%", lambda m: parts[m.group(1)], _read("page.html"))

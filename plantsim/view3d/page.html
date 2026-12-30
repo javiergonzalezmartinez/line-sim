@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
-<title>Planta line-sim en 3D</title>
+<title>Fábricas line-sim en 3D</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -17,6 +17,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
 </style></head><body>
 <style>
 header{padding:14px 16px;display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline}header p{color:var(--soft);font-size:14px}
+#tabs{flex-basis:100%;display:flex;gap:6px;overflow-x:auto;padding:4px 0 2px}#tabs[hidden]{display:none}#tabs button{flex:none}
 #stage{position:relative;height:min(62vh,760px);min-height:360px;background:var(--ground);overflow:hidden}
 #stage canvas{display:block;touch-action:none}
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
@@ -28,7 +29,7 @@ header{padding:14px 16px;display:flex;flex-wrap:wrap;gap:4px 20px;align-items:ba
 #ctl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 16px;background:var(--panel);border-block:1px solid var(--line)}
 #pp{background:var(--acc);border-color:var(--acc);color:#111;font-weight:600;min-width:92px}
 </style>
-<header><h1>Planta line-sim en 3D</h1><p>Planta ficticia de sólidos orales, con datos ilustrativos. Toca un lote para seguirlo.</p></header>
+<header><h1 id="name">Fábricas line-sim en 3D</h1><p><span id="lotis"></span>Planta ficticia, datos ilustrativos. Toca un lote para seguirlo.</p><nav id="tabs" aria-label="Fábrica" hidden></nav></header>
 <div id="stage"><div id="msg">Cargando la planta…</div><div id="labels"></div><div id="clock"></div>
 <div id="view"><button id="v3" aria-pressed="true">3D</button><button id="v2" aria-pressed="false">Planta 2D</button></div></div>
 <div id="ctl"><button id="pp">Pausa</button><input id="tl" type="range" min="0" max="1680" step="0.05" value="150" aria-label="Momento de la simulación">
@@ -37,6 +38,10 @@ header{padding:14px 16px;display:flex;flex-wrap:wrap;gap:4px 20px;align-items:ba
 main{max-width:1240px;margin:auto;padding:22px 16px 48px;display:grid;gap:34px}
 #kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:18px 24px}
 #kpi b{display:block;font-size:30px;font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums}#kpi b.t{font-size:21px;line-height:1.55}#kpi span{font-size:14px;color:var(--soft);display:block}
+#lesson{font-size:clamp(18px,2.4vw,23px);line-height:1.35;max-width:62ch;margin:0}
+#levers .top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}#levers h2{margin-bottom:4px}#levers p{color:var(--soft);font-size:15px}#try{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}#try:disabled{opacity:.7}
+#lev{list-style:none;margin:10px 0 0;padding:0}#lev li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}#lev b{font-weight:600}#lev .steps{height:10px;margin:5px 0;max-width:420px}#lev span,#lev .end{font-size:14px;color:var(--soft)}#lev .end{display:block}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:34px 48px}
 #lot{background:var(--panel);border-radius:8px;padding:16px}#lot .top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .steps{display:flex;height:26px;margin:12px 0 6px;border-radius:4px;overflow:hidden;background:var(--line)}.steps i{display:block;height:100%}
@@ -48,22 +53,26 @@ main{max-width:1240px;margin:auto;padding:22px 16px 48px;display:grid;gap:34px}
 #notes{color:var(--soft);font-size:15px;max-width:70ch;display:grid;gap:8px}
 </style>
 <main>
+<p id="lesson"></p>
 <section id="kpi" aria-label="Indicadores"></section>
 <section id="lot" hidden></section>
+<section id="levers"><div class="top"><div><h2>Qué mejoro primero</h2><p>Prueba cada mejora por separado, 12 veces, y las ordena por lo que recortan el plazo.</p></div><button id="try" type="button">Probar las mejoras</button></div><ul id="lev"></ul></section>
 <div class="two">
 <section><h2>Prueba cambios</h2><form id="par"></form><button id="rst" type="button">Volver al caso base</button></section>
 <div style="display:grid;gap:34px;align-content:start"><section><h2>Ocupación de cada recurso</h2><div id="util"></div>
 <p class="key"><span><i style="background:#1f9d55"></i>trabajando</span><span><i style="background:#f2b600"></i>cambio de producto</span><span><i style="background:#d92d20"></i>avería</span><span><i style="background:#2f8fe0"></i>mantenimiento</span><span><i style="background:#9a6432"></i>bloqueado</span></p></section>
 <section><h2>Últimas señales</h2><ul id="log"></ul></section></div></div>
 <section id="notes"><h2 style="color:var(--ink);margin:0">Qué es modelo y qué es dibujo</h2>
-<p>Los tiempos, colas, cambios de producto, carretillas en uso e indicadores salen de tu motor (engine.js) y de la configuración con la que se generó la página. Los indicadores excluyen las dos semanas de arranque.</p>
-<p>Son dibujo: la forma de las máquinas, el tamaño ampliado de lotes y carretillas, el regreso en vacío de las carretillas y los camiones. El modelo no calcula esos viajes en vacío.</p>
+<p>Los tiempos, colas, cambios de producto, vehículos en uso e indicadores salen del motor (engine.js) y del archivo de cada planta. Los indicadores excluyen las semanas de arranque.</p>
+<p>Son dibujo: la forma de las máquinas, el tamaño ampliado de lotes y vehículos, los trayectos en vacío, el recorrido de tuberías y cintas y los camiones.</p>
 <p>La luz de cada máquina dice qué hace: verde trabaja, amarillo cambia de producto, rojo está averiada, azul en mantenimiento, marrón bloqueada y gris parada.</p>
-<p>Cada caso es una sola réplica. Cambia la semilla antes de fiarte de una diferencia pequeña, sobre todo si cambias el orden de las colas, limitas los lotes o limitas el espacio: ahí el azar se reparte de otra forma. Las señales ERP son simuladas, no una integración SAP.</p></section>
+<p>Las mejoras se comparan con intervalos del 95 % y no tienen en cuenta el coste ni si son viables. Con tantas a la vez, alguna puede parecer buena por azar.</p>
+<p>Los indicadores de arriba son una sola réplica. Cambia la semilla antes de fiarte de una diferencia pequeña, sobre todo si cambias el orden de las colas, limitas los lotes o limitas el espacio: ahí el azar se reparte de otra forma. Las señales ERP son simuladas, no una integración SAP.</p></section>
 </main>
 <script>%%THREE%%</script>
 <script>%%ORBIT%%</script>
 <script>%%ENGINE%%
-const BASE=%%CONFIG%%;</script>
+const PLANTS=%%CONFIG%%;</script>
+<script>%%MACHINES%%</script>
 <script>%%APP%%</script>
 </body></html>

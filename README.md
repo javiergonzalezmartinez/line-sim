@@ -1,21 +1,25 @@
-# line-sim: a digital twin of a fictitious pharma plant
+# line-sim: digital twins of fictitious factories
 
 [![Tests](https://github.com/javiergonzalezmartinez/line-sim/actions/workflows/tests.yml/badge.svg)](https://github.com/javiergonzalezmartinez/line-sim/actions/workflows/tests.yml)
 
-Discrete-event simulation of a fictitious oral-solid-dose factory, from the goods dock to shipping. One JSON file describes the plant; the simulator produces an animated plant in 2D and 3D, an event log, KPIs, and about 50 analysis pages. Python standard library plus offline HTML files: nothing to install, no network, no paid services.
+Discrete-event simulation of four fictitious factories, from the goods dock to shipping: pharma, automotive, food and home care. One JSON file describes a plant; the simulator produces an animated plant in 2D and 3D, an event log, KPIs, and about 50 analysis pages. Python standard library plus offline HTML files: nothing to install, no network, no paid services.
 
 Everything is **synthetic**: no real plant, company or personal data, and every number in the examples is **illustrative**. The "SAP-style" events are simulated, **not a real SAP integration**. This is a learning project.
 
 [En español](LEEME.md)
 
-![3D view](docs/img/view3d.png)
+| | |
+|---|---|
+| ![Pharma](docs/img/view3d.png)<br>**Pharma**, oral solid dose: batches wait for the laboratories, not for the machines | ![Automotive](docs/img/view3d_automotive.png)<br>**Automotive**, structural parts: one press and its die changes |
+| ![Food](docs/img/view3d_food.png)<br>**Food**, yoghurt: three fermentation tanks set the pace | ![Home care](docs/img/view3d_home_care.png)<br>**Home care**, liquid detergents: the mixers wait for the bottling lines |
 
 ## Quick start
 
 Python 3.9 or later. From the repository folder:
 
     python3 -m plantsim examples/pharma_flow.json                                # summary on screen
-    python3 -m plantsim examples/pharma_flow.json --view3d plant3d.html          # 3D plant, open it in a browser
+    python3 -m plantsim examples/automotive.json --view3d plant3d.html           # 3D plant, open it in a browser
+    python3 -m plantsim examples/food.json --levers-view levers.html             # what to improve first
     python3 -m plantsim examples/dashboard_demo.json --dashboard dashboard.html  # 2D plant with the digital-twin panel
     python3 -m plantsim.demo demo_out                                            # every page, with an index
 
@@ -25,6 +29,7 @@ Python 3.9 or later. From the repository folder:
 
 | Question | Command (after `python3 -m plantsim`) |
 |---|---|
+| What should I improve first? | `examples/home_care.json --levers-view levers.html` |
 | Is scenario B really better than A, or is it noise? | `examples/whatif_a.json --whatif examples/whatif_b.json --whatif-view whatif.html` |
 | Which resource limits the plant, and how does it move over time? | `examples/whatif_a.json --bottleneck-view b.html --pareto-view p.html` |
 | Where do the machine hours go? | `examples/pharma_flow.json --kpis kpis.html --oee-view oee.html` |
@@ -34,10 +39,13 @@ Python 3.9 or later. From the repository folder:
 | What does a failure mode cost, and what does its control buy? | `examples/pharma_flow.json --scan-view scan.html` (and 18 more, FME-001 to FME-030) |
 | How many replications do I need? | `examples/pharma_flow.json --reps-view reps.html` |
 
-![What-if](docs/img/m23_whatif.png)
+![What to improve first](docs/img/levers.png)
+
+The automotive plant: grouping the same part in the queues does almost as much as a second press. How each plant works and what it teaches: [the factories](docs/DETAILS.md#the-factories).
 
 | | |
 |---|---|
+| ![What-if](docs/img/m23_whatif.png)<br>What-if A against B | ![KPIs](docs/img/m14_kpis.png)<br>KPIs |
 | ![Live dashboard](docs/img/m19_dashboard.png)<br>Live dashboard | ![Flow views](docs/img/m27_flow.png)<br>Heat map, material flow, Gantt |
 | ![OEE](docs/img/m28_oee.png)<br>OEE decomposition | ![Bottleneck](docs/img/m29_bottleneck.png)<br>Shifting bottleneck |
 | ![State machines](docs/img/m12_fsm.png)<br>State machines behind the event log | ![Handshakes](docs/img/m15_handshakes.png)<br>Interface handshakes |
@@ -47,14 +55,15 @@ All of them: [gallery](docs/GALLERY.md).
 
 ## The plant file
 
-`examples/pharma_flow.json` is the reference plant. A stage looks like this:
+`examples/pharma_flow.json`, `automotive.json`, `food.json` and `home_care.json` are the four factories. A stage looks like this:
 
     {"name": "Coating", "kind": "process", "loc": "coat", "servers": 1, "hours": 11, "cv": 0.15,
      "changeover": 6, "breakdown_p": 0.06, "repair": 4}
 
 - **Kinds**: `process` (machines or people), `move` (forklifts, usually a shared `pool`), `wait` (time only, or rack positions with `capacity`), `hold` (a share `p` of the lots is held, some rejected), `wave` (leaves at fixed hours).
-- **Calendar**: `window`, `workdays`, `breaks`. **Losses**: `changeover`, `breakdown_p` and `repair`, `retest_p`, `shortage_p`, `yield_min`, `pm_every_h`. **Space**: `buffer`.
-- **Plant**: `release_every`, `products`, `horizon`, `warmup`, `seed`, `dispatch` (`fifo`, `same_product_first`, `edd`, `spt`, `cr`), `conwip`, `due_h`, `hours_factor`.
+- **Calendar**: `window`, `workdays`, `breaks`. **Losses**: `changeover`, `breakdown_p` and `repair`, `retest_p`, `shortage_p`, `yield_min`, `pm_every_h`. **Space**: `buffer`. **Transport**: `vehicle` (`forklift`, `agv`, `pipe`, `conveyor`).
+- **Plant**: `release_every`, `products`, `horizon`, `warmup`, `seed`, `dispatch` (`fifo`, `same_product_first`, `edd`, `spt`, `cr`), `conwip`, `due_h`, `hours_factor`, `about` (title and names for the pages).
+- **Drawing**: `machine` and `load` choose the shapes of the 3D view. Without them it guesses from the name.
 
 Every field is described where it is defined, in [`plantsim/model.py`](plantsim/model.py). A misspelled key is reported, not ignored.
 
@@ -89,7 +98,7 @@ Nothing here is validated against a real plant, so do not quote results as plant
 
 They run on every push and pull request. `pip install ruff && ruff check .` finds common mistakes.
 
-To add an analysis: write a module with a function that computes and one that returns HTML, register it in `plantsim/cli.py` with `@page`, and add it to `PAGES` in `plantsim/demo.py`. The tests then run it on two different plants.
+To add an analysis: write a module with a function that computes and one that returns HTML, register it in `plantsim/cli.py` with `@page`, and add it to `PAGES` in `plantsim/demo.py`. The tests then run it on two different plants. To add a factory: copy one of the four, change its stages and check `--levers-view`, which also lists the nominal load of every resource.
 
 ## Rules and sources
 

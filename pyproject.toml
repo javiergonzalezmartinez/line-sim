@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "line-sim"
 version = "1.0.0"
-description = "Discrete-event simulation of a fictitious pharma plant (learning project, illustrative data)"
+description = "Discrete-event simulation of fictitious factories: pharma, automotive, food, home care (learning project, illustrative data)"
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
@@ -25,7 +25,7 @@ packages = ["linesim", "plantsim", "plantsim.view3d", "plantsim.vendor", "plants
 
 [tool.setuptools.package-data]
 "plantsim" = ["engine.js"]
-"plantsim.view3d" = ["app.js", "page.html"]
+"plantsim.view3d" = ["*.js", "page.html"]
 "plantsim.vendor" = ["*"]
 "plantsim.spec" = ["*.json"]
 "plantsim.examples" = ["*.json"]

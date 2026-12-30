@@ -1,6 +1,6 @@
 # line-sim overview (synthetic, learning project)
 
-What this is: a discrete-event simulation of a fictitious pharma plant, with analysis pages. All data is invented, parameters the spec leaves TBD stay TBD, the "SAP-style" events are simulated and not a real SAP integration.
+What this is: a discrete-event simulation of four fictitious factories (pharma, automotive, food, home care), with analysis pages. All data is invented, parameters the spec leaves TBD stay TBD, the "SAP-style" events are simulated and not a real SAP integration.
 
 ## Run it
 
@@ -14,7 +14,10 @@ Python standard library only, no network, no paid services. One page alone: `pyt
 
 - `dashboard.html`: Animated plant dashboard (`--dashboard`)
 - `plant.html`: Layout view (`--view`)
-- `plant3d.html`: 3D view (in Spanish) (`--view3d`)
+- `plant3d.html`: 3D view of four factories: pharma, automotive, food, home care (in Spanish) (`--view3d`)
+- `automotive.html`: Automotive structural parts: dashboard (`--dashboard`)
+- `food.html`: Food (yoghurt): dashboard (`--dashboard`)
+- `home_care.html`: Home care (liquid detergents): dashboard (`--dashboard`)
 
 ### Analysis of one run
 
@@ -47,6 +50,10 @@ Python standard library only, no network, no paid services. One page alone: `pyt
 - `pmsweep.html`: Preventive-maintenance interval sweep (`--pm-sweep`)
 - `crn.html`: Same seeds or not (common random numbers check) (`--crn-view`)
 - `conwip.html`: CONWIP card sweep (`--conwip-sweep`)
+- `levers.html`: What to improve first (pharma) (`--levers-view`)
+- `levers_automotive.html`: What to improve first (automotive) (`--levers-view`)
+- `levers_food.html`: What to improve first (food) (`--levers-view`)
+- `levers_home_care.html`: What to improve first (home care) (`--levers-view`)
 - `sensitivity.html`: One-at-a-time sensitivity (tornado) (`--sens-view`)
 - `pm.html`: Preventive maintenance what-if (`--whatif-view`)
 
