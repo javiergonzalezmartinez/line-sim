@@ -111,12 +111,18 @@ Value per year = clear extra lots x 52 x margin + clear reduction of lots in the
 
 `--report informe.html` puts it on one printable page in Spanish: what limits the plant, the road map, where the hours of a lot go (work, queue, planned wait, transport, blocked; they add up to the lead time) and the load of each resource.
 
+## The limit of the plant, and a stopped machine
+
+`--capacity-view` doubles the entry of lots until the output no longer follows: that output is the most the plant can take. Then it draws the lead time at 50% to 110% of it. `--stop-view` stops each resource in turn for `--stop-hours` (24), on a Tuesday at 8:00, and measures the extra lots inside, the delay and the time to recover. The automotive plant takes about 102 good lots a week and 104 enter, so a day without the press is never recovered.
+
+The stop is a field of the stage, `"stop": [from_hour, hours]`, and works in both engines: no lot starts, and a lot inside waits until it is over. The method is in the docstring of `plantsim/limits.py`.
+
 ## A plant from a production log
 
     python3 -m plantsim examples/home_care.json --log-csv log.csv
     python3 -m plantsim.lotlog log.csv --out my_plant.json --check fit.html
 
-The log is one row per lot and step: lot, stage, start and end, and if possible product and resource; English or Spanish column names, ISO or Spanish dates, or plain hours. The method and its limits are in the docstring of `plantsim/lotlog.py`. Tested against plants whose answer is known: from the logs of the automotive, home-care and pharma plants it gives back every number of machines and every changeover within 10%. The lead time of the simulated plant was 5% to 12% short for pharma and food, up to 25% long for home care, and 25% to 40% long for automotive, which runs very close to its limit; throughput was within about 6%.
+The log is one row per lot and step: lot, stage, start and end, and if possible product and resource; English or Spanish column names, ISO or Spanish dates, date and time in two columns, or plain hours. It can be a CSV or an .xlsx workbook (`plantsim/xlsx.py`, standard library only); the header may be under a title or in another sheet. The method and its limits are in the docstring of `plantsim/lotlog.py`. Tested against plants whose answer is known: from the logs of the automotive, home-care and pharma plants it gives back every number of machines and every changeover within 10%. The lead time of the simulated plant was 5% to 12% short for pharma and food, up to 25% long for home care, and 25% to 40% long for automotive, which runs very close to its limit; throughput was within about 6%.
 
 What it cannot see: breakdowns inside the recorded time, priorities, people, material, transport times. Over 30% of gap in lead time or throughput, it says that the fit is poor.
 
@@ -140,9 +146,11 @@ The light of each machine comes from the simulation: working, changeover, breakd
 
 The editor ("+ Crear la mía", or "Editar una copia" on any plant) builds a plant with a card per step; the floor plan is drawn automatically. It is kept in the browser (localStorage) and can be copied as JSON, which the Python commands accept, or loaded from a file.
 
-Four more panels (`plantsim/view3d/tools.js`):
+More panels (`plantsim/view3d/tools.js` and `limits.js`):
 
-- **"+ Desde un histórico"**: the method of `plantsim.lotlog` in the browser (`lotlog.js`; a test feeds both the same files). It takes a CSV with `;`, `,` or tabs, in UTF-8 or as Excel saves it, or rows pasted from a spreadsheet.
+- **"+ Desde un histórico"**: the method of `plantsim.lotlog` in the browser (`lotlog.js`; a test feeds both the same files). It takes an .xlsx workbook, a CSV with `;`, `,` or tabs, in UTF-8 or as Excel saves it, or rows pasted from a spreadsheet.
+- **"Qué hace cada máquina"**: a Gantt chart with one row per machine, in step with the clock of the 3D view. The colour is the product; a thin line marks closed hours. A tap on a bar says what it is and follows that lot.
+- **"Cuánto puede dar la planta"** and **"Y si se para una máquina"**: the method of `--capacity-view` and `--stop-view`, with 12 seeds.
 - **"Guardar escenario"**: up to eight per plant, kept in the browser, each simulated over the same 12 seeds as the base case. They are calculated again when the plant changes.
 - **"Reto"**: the target and the points are in `about.challenge`. Costs: another machine 3, open day and night 3, half a changeover, breakdowns or wait 2, queue rule 1. The seeds are fixed, so the same answer always gives the same result. A test checks that each challenge can be won, and not with a single change.
 - **"Informe"**: the content of `--report`, with 12 seeds, for the plant as it is on screen, and saved as an A4 PDF by a small writer of our own (`pdf.js`, no library).

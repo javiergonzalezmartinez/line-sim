@@ -64,6 +64,8 @@ PAGES = [
  ("levers_home_care.html", "What to improve first (home care)", "examples/home_care.json", ["--seeds", "8", "--levers-view"]),
  ("roadmap_automotive.html", "Road map of improvements (automotive)", "examples/automotive.json", ["--seeds", "4", "--roadmap-view"]),
  ("informe_farmaceutica.html", "Executive report in Spanish (pharma)", "examples/pharma_flow.json", ["--seeds", "8", "--report"]),
+ ("capacity_automotive.html", "How much the plant can take (automotive)", "examples/automotive.json", ["--seeds", "4", "--capacity-view"]),
+ ("stops_automotive.html", "What if a resource stops (automotive)", "examples/automotive.json", ["--seeds", "4", "--stop-view"]),
  ("sensitivity.html", "One-at-a-time sensitivity (tornado)", "examples/pharma_flow.json", ["--seeds", "6", "--sens-view"]),
  ("pareto.html", "Pareto of lost hours", "examples/pm_b.json", ["--pareto-view"]),
  ("pm.html", "Preventive maintenance what-if", "examples/pm_a.json", ["--whatif", "examples/pm_b.json", "--seeds", "20", "--whatif-view"]),

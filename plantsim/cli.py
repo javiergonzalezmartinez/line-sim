@@ -423,6 +423,26 @@ def _(c, path):
     return render_roadmap(_road(c))
 
 
+@page("--capacity-view", "how many lots a week the plant can take, and the lead time on the way to that limit", MANY)
+def _(c, path):
+    from .limits import capacity, render_capacity
+    r = capacity(c.plant, c.seeds(8))
+    print(f"  takes about {r['max']:.1f} good lots a week; now {r['now']:.1f} enter ({100 * r['now'] / r['max']:.0f}%); busiest near the limit: {r['busiest']}")
+    return render_capacity(r)
+
+
+@page("--stop-view", "which resource hurts most if it stops: extra lots inside, delay and time to recover", MANY,
+      Opt("--stop-hours", 24.0, "how long it is stopped (h)"))
+def _(c, path):
+    from .limits import render_stops, stops
+    if not 0 < c.args.stop_hours <= 336:
+        raise UserError("--stop-hours must be over 0 and at most 336")
+    r = stops(c.plant, c.args.stop_hours, c.seeds(8))
+    for x in r["rows"][:5]:
+        print(f"  {x['name']:<40} +{x['peak']:.1f} lots  {x['delay_h']:.0f} h late  " + ("hardly noticeable" if not x["peak"] else "does not recover in the run" if x["back_h"] is None else f"back to normal {x['back_h'] / 24:.1f} days after the restart"))
+    return render_stops(r)
+
+
 @page("--report", "executive report in Spanish: what limits the plant, where the lead time goes, road map and assumptions", MANY)
 def _(c, path):
     from .report import render_html

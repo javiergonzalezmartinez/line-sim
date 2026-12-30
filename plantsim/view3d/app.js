@@ -53,7 +53,7 @@ const allUnits = () => [...Object.values(fleet).flatMap(f => f.units), ...jobs.f
 function run() {
   P = params(G); R = simulate(P); assign(); if (!base) base = JSON.stringify(G) === JSON.stringify(DEF) ? R : simulate(params(DEF));
   vis = R.batches.filter(b => b.d > t0 && b.r < P.horizon); EV = buildEvents(P, R, t0, P.horizon, null); waves = [...new Set(vis.filter(b => !b.rej).map(b => b.d))].sort((a, b) => a - b);
-  if (sel != null && !vis.find(b => b.id === sel)) sel = null; kpis(); util(); strip(); if (scene) units3d(); lastLog = -1; lotKey = ""; TOOLS.changed();
+  if (sel != null && !vis.find(b => b.id === sel)) sel = null; kpis(); util(); strip(); if (scene) units3d(); lastLog = -1; lotKey = ""; TOOLS.changed(); LIMITS.changed();
 }
 function state(b, t) { if (t < b.r || t >= b.d) return null; let r = null; for (const x of b.t) { if (x[1] <= t) r = x; else break; } if (!r) return null; return { r, k: r[0], s: P.stages[r[0]], ph: t < r[2] ? "wait" : t < r[3] ? "proc" : "block" }; }
 const at = (a, t) => { let lo = 0, hi = a.length; while (lo < hi) { const m = lo + hi >> 1; a[m].s0 <= t ? lo = m + 1 : hi = m; } return lo - 1; };
@@ -251,7 +251,7 @@ function draw(now) {
     const c = cnt[i], tx = es(room[i].name) + (c.n ? " · " + c.n : "") + (c.r ? " · avería" : ""); if (l.tx !== tx) { l.e.textContent = l.tx = tx; l.w = l.e.offsetWidth; l.h = l.e.offsetHeight; } l.e.className = c.r ? "block" : c.b || (c.q >= 5 && !room[i].style) ? "full" : ""; const p = l.p.clone().project(cam); let x = (p.x + 1) / 2 * W - l.w / 2, y = (1 - p.y) / 2 * H - l.h; if (Math.abs(p.x) < 1) x = clamp(x, 2, W - l.w - 2);
     for (let n = 0; n < 4; n++) { const h = put.find(q => x < q[0] + q[2] && x + l.w > q[0] && y < q[1] + q[3] && y + l.h > q[1]); if (!h) break; y = h[1] + h[3] + 1; } put.push([x, y, l.w, l.h]); l.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; l.e.style.visibility = Math.abs(p.x) > 1.05 || Math.abs(p.y) > 1.05 || p.z > 1 ? "hidden" : "visible";
   });
-  log(); lotCard();
+  log(); lotCard(); LIMITS.tick();
 }
 // Auto speed: slow while something is being moved, fast in between
 let last = 0, rate = 1;
@@ -270,10 +270,10 @@ function tabs() {
 // A button that asks to be pressed twice before it replaces or deletes something
 const sure = (b, ask, then) => { if (b.dataset.sure === "1") { b.dataset.sure = ""; b.textContent = b.dataset.was; then(); return; } b.dataset.was = b.textContent; b.dataset.sure = "1"; b.textContent = ask; setTimeout(() => { if (b.dataset.sure === "1") { b.dataset.sure = ""; b.textContent = b.dataset.was; } }, 4000); };
 // Everything lab.js, editor.js and tools.js need from here
-const app = { $, esc, es, n1, sign, clone, clamp, title, params, changed, describe, sure, show, tabs, machines: MACHINES, get G() { return G; }, set G(g) { G = g; }, get DEF() { return DEF; }, get BASE() { return BASE; }, get N() { return N; }, get R() { return R; } };
-let LAB = { stale() {}, reset() {} }, EDIT = { close() {} }, TOOLS = { changed() {}, openHist() {} };
+const app = { $, esc, es, n1, sign, clone, clamp, title, params, changed, describe, sure, show, tabs, machines: MACHINES, get G() { return G; }, set G(g) { G = g; }, get DEF() { return DEF; }, get BASE() { return BASE; }, get N() { return N; }, get R() { return R; }, get P() { return P; }, get jobs() { return jobs; }, get T() { return T; }, get t0() { return t0; }, get PC() { return PC; }, get names() { return names; }, get sel() { return sel; }, get still() { return !scene; }, tone: { ...LAMP, pm: "#00b5c8", block: BROWN }, pick(id) { sel = id; lotKey = ""; if (id != null) follow(id); else lotCard(); } };
+let LAB = { stale() {}, reset() {} }, EDIT = { close() {} }, TOOLS = { changed() {}, openHist() {} }, LIMITS = { changed() {}, tick() {} };
 function start(s) {
-  LAB = labPanel(app); choose(0); EDIT = editor(app); const mine = (s && s.mine) || EDIT.stored(); if (mine && EDIT.valid(mine)) PLANTS.push(mine); TOOLS = tools(app, LAB, EDIT);
+  LAB = labPanel(app); choose(0); EDIT = editor(app); const mine = (s && s.mine) || EDIT.stored(); if (mine && EDIT.valid(mine)) PLANTS.push(mine); TOOLS = tools(app, LAB, EDIT); LIMITS = limits(app, LAB);
   const ok = s && s.G && PLANTS[s.i || 0]; if (ok && s.sp) $("sp").value = s.sp; setPlay(play); show(ok ? s.i || 0 : 0, ok ? s : null); tabs();
   try { init(); build(); units3d(); $("msg").remove(); requestAnimationFrame(loop); } catch (e) { console.error(e); scene = null; $("msg").textContent = "Este navegador no ha podido abrir la vista 3D (WebGL). Los indicadores y los cambios de abajo siguen funcionando."; }
 }

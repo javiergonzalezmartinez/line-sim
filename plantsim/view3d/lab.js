@@ -4,7 +4,7 @@ function labPanel(app) {
   let job = 0, pool = null, skip = new Set(), last = null, road = null, money = { margin: 0, hold: 0, cost: {} };
 
   // ---- simulations: in workers, one per core up to 4; in the page itself, a little at a time, where workers are not allowed
-  const CODE = "\nonmessage=e=>{if(!e.data.plant){postMessage({ready:1});return}const r=simulate(e.data.plant);postMessage({id:e.data.id,out:[r.leadDays,r.throughput,r.bottleneck,e.data.split?leadSplit(e.data.plant,r):null]})}";
+  const CODE = "\nonmessage=e=>{if(!e.data.plant){postMessage({ready:1});return}const r=simulate(e.data.plant);postMessage({id:e.data.id,out:[r.leadDays,r.throughput,r.bottleneck,extraOf(e.data.plant,r,e.data.want)]})}";
   async function workers() {
     if (pool) return pool;
     try {
@@ -19,15 +19,15 @@ function labPanel(app) {
   // the next one waits for the previous one to let go of the workers.
   let turn = Promise.resolve();
   function simulateAll(plants, alive, progress = () => {}, o = {}) { const go = turn.then(() => work(plants, alive, progress, o)); turn = go.catch(() => {}); return go; }
-  async function work(plants, alive, progress, { n = SEEDS, seed = app.G.seed, split = false }) {
+  async function work(plants, alive, progress, { n = SEEDS, seed = app.G.seed, want = null }) {
     if (!alive()) return null; const total = plants.length * n, out = plants.map(() => []), ws = await workers(); let next = 0, done = 0;
     const task = i => { const p = clone(plants[i % plants.length]); p.seed = seed + Math.floor(i / plants.length); return p; }, keep = (i, r) => { out[i % plants.length][Math.floor(i / plants.length)] = r; done++; progress(done, total); };
     try {
       if (ws.length) await Promise.all(ws.map(w => new Promise((end, fail) => {
-        const more = () => { if (!alive() || next >= total) { end(); return; } const i = next++; w.postMessage({ id: i, plant: task(i), split }); };
+        const more = () => { if (!alive() || next >= total) { end(); return; } const i = next++; w.postMessage({ id: i, plant: task(i), want }); };
         w.onmessage = e => { keep(e.data.id, e.data.out); more(); }; w.onerror = e => fail(new Error(e.message)); more();
       })));
-      else while (next < total && alive()) { const until = performance.now() + 24; while (next < total && performance.now() < until) { const p = task(next), r = simulate(p); keep(next++, [r.leadDays, r.throughput, r.bottleneck, split ? leadSplit(p, r) : null]); } await new Promise(r => setTimeout(r, 0)); }
+      else while (next < total && alive()) { const until = performance.now() + 24; while (next < total && performance.now() < until) { const p = task(next), r = simulate(p); keep(next++, [r.leadDays, r.throughput, r.bottleneck, extraOf(p, r, want)]); } await new Promise(r => setTimeout(r, 0)); }
     } catch (e) { ws.forEach(w => w.terminate()); pool = null; throw e; }
     return alive() ? out : null;
   }

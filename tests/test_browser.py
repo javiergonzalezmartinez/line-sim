@@ -61,6 +61,23 @@ class BrowserTests(unittest.TestCase):
         self.assertIn("Conseguido", o["game"])
         self.assertIn("Colas: primero el mismo producto", o["scenario"])
 
+    def test_gantt_limit_and_stops(self):
+        import base64
+        from tests.test_limits import ONE, workbook
+        o = self.run_page(("automotive",), """
+          const cv = $("gantt"), px = () => { const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; };
+          out.drawn = px() > 2000; const b = cv.getBoundingClientRect(); cv.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: b.left + 150, clientY: b.top + 96 })); out.said = $("gSay").textContent; $("gSpan").children[2].click(); out.week = px() > 2000;
+          $("cGo").click(); await until(() => !$("cGo").disabled, "the limit"); out.limit = $("cOut").textContent; $("xH").value = "24"; $("xGo").click(); await until(() => !$("xGo").disabled, "the stops"); out.stops = $("xOut").textContent; $("xOut").querySelectorAll("button")[2].click(); out.second = $("xName").textContent;
+          const s = $("cOut").querySelector("svg"), q = s.getBoundingClientRect(); s.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: q.left + q.width * .5 })); out.point = $("cOut").querySelector(".read").textContent;
+          $("thist").click(); const raw = Uint8Array.from(atob("%s"), c => c.charCodeAt(0)), dt = new DataTransfer(); dt.items.add(new File([raw], "libro.xlsx")); $("hFile").files = dt.files; $("hFile").dispatchEvent(new Event("change")); await until(() => /libro/.test($("hMsg").textContent), "the workbook"); out.book = $("hMsg").textContent;""" % base64.b64encode(workbook(ONE)).decode())
+        self.assertTrue(o["drawn"] and o["week"])
+        self.assertIn("Estampación", o["said"])
+        self.assertRegex(o["limit"], r"Puede dar unos 10\d lotes.*Lo más ocupado cerca del límite es Estampación")
+        self.assertIn("Lo que más duele es que se pare Estampación", o["stops"])
+        self.assertNotEqual(o["second"], "Estampación")
+        self.assertRegex(o["point"], r"^Al \d+ %: entran")
+        self.assertIn("filas. Pulsa", o["book"])
+
     def test_log_and_report(self):
         o = self.run_page(("home_care", "automotive"), """
           $("thist").click(); $("hMake").click(); out.empty = $("hMsg").textContent; $("hTry").click(); out.rows = $("hText").value.split("\\n").length; $("hMake").click(); await until(() => $("hOut").querySelector("table"), "the log"); out.fit = $("hOut").textContent; out.name = $("name").textContent;

@@ -3,10 +3,10 @@
     python3 -m plantsim.lotlog log.csv --out my_plant.json --check fit.html
 
 `view3d/lotlog.js` is the same method for the 3D page; tests/engine.test.js compares them.
-The log is a CSV with one row per lot and step. Columns (any order; `;`, `,` or tabs; English or Spanish names):
+The log is a CSV or an .xlsx workbook with one row per lot and step. Columns (any order; `;`, `,` or tabs; English or Spanish names):
     lot (lote), stage (etapa, paso, operacion), start (inicio), end (fin)           required
     product (producto), resource (recurso, maquina)                                  optional
-Times are ISO dates (2026-03-01T08:30), Spanish dates (01/03/2026 08:30) or plain hours. `start` and `end` are the start and end of
+Times are ISO dates (2026-03-01T08:30), Spanish dates (01/03/2026 08:30), date and time in two columns, or plain hours. `start` and `end` are the start and end of
 the work itself, after any changeover. `--log-csv` writes such a file from any plant, to try it with a known truth.
 
 What it estimates, per stage:
@@ -41,9 +41,9 @@ from typing import Dict, List, Optional
 
 # Without accents. A header counts if it is one of these words or contains one: "Fecha de inicio" is the start.
 COLUMNS = {"lot": ("lot", "lote", "batch", "order", "orden"), "stage": ("stage", "etapa", "paso", "operation", "operacion", "step", "fase"), "start": ("start", "inicio", "comienzo"),
-           "end": ("end", "fin", "final"), "product": ("product", "producto", "material", "sku"), "resource": ("resource", "recurso", "maquina", "machine", "line", "linea", "equipo")}
-
-
+           "end": ("end", "fin", "final"), "product": ("product", "producto", "material", "sku"), "resource": ("resource", "recurso", "maquina", "machine", "line", "linea", "equipo", "puesto")}
+CLOCK = {"hora", "time"}                                           # "Hora de inicio" next to "Fecha de inicio": the date and the time are in two columns
+NEEDED = ("lot", "stage", "start", "end")
 POOR = "Poor fit: over 30% away from the log. Do not use this plant before finding out what is missing (rows, priorities, closed hours)."
 
 
@@ -58,7 +58,11 @@ def _time(text: str) -> float:
         return float(t.replace(",", "."))
     except ValueError:
         pass
-    for f in (None, "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d-%m-%Y %H:%M", "%d/%m/%y %H:%M:%S", "%d/%m/%y %H:%M"):
+    m = re.match(r"(\d\d?)[/.-](\d\d?)[/.-](\d{4}|\d\d)(?= )", t)
+    if m:                                                          # 01/03/2026, 1.3.26
+        d, mo, y = m.groups()
+        t = f"{int(y) + (2000 if len(y) == 2 else 0):04}-{int(mo):02}-{int(d):02}" + t[m.end():]
+    for f in (None, "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):       # strptime also takes 8:30
         try:
             d = dt.datetime.fromisoformat(t.replace("Z", "")) if f is None else dt.datetime.strptime(t, f)
             return (d.replace(tzinfo=None) - dt.datetime(2024, 1, 1)).total_seconds() / 3600.0
@@ -72,29 +76,70 @@ def _plain(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", text.strip().lower()) if not unicodedata.combining(c))
 
 
-def read_log(path: str) -> List[dict]:
-    """[{lot, stage, start, end, product, resource}] with times in hours."""
+def _columns(header: List[str]) -> dict:
+    """{field: column or None}; start and end may be a pair of columns (date, time)."""
+    names = [_plain(h) for h in header]
+    words = [set(re.split(r"[\W_]+", h)) for h in names]
+    where = {}
+    for k, alts in COLUMNS.items():
+        found = next((names.index(a) for a in alts if a in names), None)
+        if found is None:
+            cols = [i for i, w in enumerate(words) if w & set(alts)]
+            found = cols[0] if cols else None
+            if k in ("start", "end"):
+                day, clock = [i for i in cols if not words[i] & CLOCK], [i for i in cols if words[i] & CLOCK]
+                if day and clock:
+                    found = (day[0], clock[0])
+        where[k] = found
+    return where
+
+
+def _tables(path: str) -> List[List[List[str]]]:
+    """The rows of a CSV, or of every sheet of an .xlsx workbook."""
     with open(path, "rb") as f:
         raw = f.read()
+    if raw[:2] == b"PK":
+        from .xlsx import read_sheets
+        return read_sheets(raw)
+    if raw[:4] == b"\xd0\xcf\x11\xe0":
+        raise LogError("this is an old .xls workbook: save it as .xlsx or CSV")
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:                                     # what Excel saves as plain CSV in Spanish Windows
         text = raw.decode("cp1252", errors="replace")
-    head = text.split("\n", 1)[0]
-    rows = csv.reader(io.StringIO(text, newline=""), delimiter=max(",;\t", key=head.count))
-    names = [_plain(h) for h in next(rows, [])]
-    where = {k: next((names.index(a) for a in alts if a in names), next((i for i, h in enumerate(names) if set(re.split(r"\W+", h)) & set(alts)), None)) for k, alts in COLUMNS.items()}
-    for k in ("lot", "stage", "start", "end"):
-        if where[k] is None:
-            raise LogError(f"missing column {k!r} (accepted names: {', '.join(COLUMNS[k])})")
+    head = "".join(text.split("\n", 15)[:15])                       # there may be a title above the header
+    return [list(csv.reader(io.StringIO(text, newline=""), delimiter=max(",;\t", key=head.count)))]
+
+
+def read_log(path: str) -> List[dict]:
+    """[{lot, stage, start, end, product, resource}] with times in hours. The header may be in any of the first 15 rows of any sheet."""
+    tables = _tables(path)
+    first = None
+    for rows in tables:
+        for n, r in enumerate(rows[:15]):
+            where = _columns(r)
+            first = first or where
+            if all(where[k] is not None for k in NEEDED):
+                return _events(rows[n + 1:], where, n + 2)
+    k = next((k for k in NEEDED if (first or {}).get(k) is None), "lot")
+    raise LogError(f"missing column {k!r} (accepted names: {', '.join(COLUMNS[k])})")
+
+
+def _events(rows: List[List[str]], where: dict, line: int) -> List[dict]:
     out, seen = [], set()
-    for n, r in enumerate(rows, 2):
+
+    def get(r, k):
+        c = where[k]
+        if isinstance(c, tuple):                                   # date and time apart; some exports already put both in the first one
+            day = r[c[0]].strip()
+            return day if ":" in day else f"{day} {r[c[1]].strip()}"
+        return r[c].strip() if c is not None else ""
+    for n, r in enumerate(rows, line):
         if not any(c.strip() for c in r) or tuple(r) in seen:             # empty or repeated row
             continue
         seen.add(tuple(r))
         try:
-            get = lambda k: r[where[k]].strip() if where[k] is not None else ""
-            e = {"lot": get("lot"), "stage": get("stage"), "start": _time(get("start")), "end": _time(get("end")), "product": get("product") or "A", "resource": get("resource")}
+            e = {"lot": get(r, "lot"), "stage": get(r, "stage"), "start": _time(get(r, "start")), "end": _time(get(r, "end")), "product": get(r, "product") or "A", "resource": get(r, "resource")}
         except (IndexError, LogError) as err:
             raise LogError(f"row {n}: {err if isinstance(err, LogError) else 'too few columns'}") from None
         if not e["lot"] or not e["stage"]:

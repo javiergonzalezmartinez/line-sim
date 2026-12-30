@@ -36,6 +36,9 @@ Son procesos genéricos con nombres y números inventados. No representan a ning
 
 - **Saber qué mejorar primero**: prueba cada mejora por separado con varias réplicas y las ordena, con `--levers-view` o con el botón de la página 3D.
 - **Hacer la hoja de ruta**: aplica la mejor mejora, vuelve a mirar y repite, con `--roadmap-view` o en la página 3D. Con tus importes calcula también el valor anual y en cuánto se paga.
+- **Ver qué hace cada máquina** en un diagrama de Gantt, dentro de la página 3D.
+- **Buscar el límite**: cuántos lotes por semana puede dar la planta y cómo crece el plazo al acercarse (`--capacity-view`, o en la página 3D).
+- **Parar una máquina** unas horas y ver cuál duele más y cuánto se tarda en recuperar (`--stop-view`, o en la página 3D).
 - **Guardar escenarios en la página 3D** y compararlos con el caso base, con «Guardar escenario».
 - **Hacer un informe** en español: en PDF desde la página 3D, o con `--report`.
 - **Practicar**: cada fábrica trae un reto, un plazo que conseguir con unos pocos puntos para gastar en mejoras.
@@ -48,7 +51,7 @@ Son procesos genéricos con nombres y números inventados. No representan a ning
 
 **En la página 3D, sin tocar archivos.** Pulsa «+ Crear la mía», o «Editar una copia» en cualquiera de las cuatro. Cada paso es una ficha: qué es, cuántas máquinas, cuántas horas, cambio de producto, averías, horario. Se guarda en ese navegador, y puedes copiarla como archivo para usarla con el resto de opciones.
 
-**Desde un histórico de producción.** En la página 3D, pulsa «+ Desde un histórico» y elige un CSV o pega las filas copiadas de Excel. Hacen falta lote, etapa, inicio y fin; mejor si también hay producto y máquina. El archivo no sale de tu móvil u ordenador. También hay una orden que hace lo mismo:
+**Desde un histórico de producción.** En la página 3D, pulsa «+ Desde un histórico» y elige un libro de Excel (.xlsx) o un CSV, o pega las filas. La fecha y la hora pueden ir en columnas distintas, y puede haber un título encima. Hacen falta lote, etapa, inicio y fin; mejor si también hay producto y máquina. El archivo no sale de tu móvil u ordenador. También hay una orden que hace lo mismo:
 
     python3 -m plantsim.lotlog historico.csv --out mi_planta.json --check ajuste.html
 

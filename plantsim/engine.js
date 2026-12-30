@@ -11,7 +11,7 @@ function makeRng(seed){let a=(seed>>>0)||1;const u=()=>{a|=0;a=a+0x6D2B79F5|0;le
   return{u,beta,gamma:(mean,cv)=>{if(mean<=0)return 0;if(cv<=0)return mean;const k=1/(cv*cv);return gam(k)*mean/k}}}
 function nextWindow(t,s){if(!s.window&&(s.workdays==null||s.workdays>=7))return t;const o=s.window?s.window[0]:0,c=s.window?s.window[1]:24,wd=s.workdays==null?7:s.workdays;
   for(let i=0;i<14;i++){const day=Math.floor(t/24),h=t-day*24;if(day%7<wd){if(h<o)return day*24+o;if(h<c)return t}t=(day+1)*24}return t}
-function nextOpen(t,s){for(let i=0;i<50;i++){t=nextWindow(t,s);let moved=false;for(const [a,b] of (s.breaks||[])){const h=t-Math.floor(t/24)*24;if(a<=h&&h<b){t+=b-h;moved=true}}if(!moved)return t}return t}
+function nextOpen(t,s){for(let i=0;i<50;i++){t=nextWindow(t,s);let moved=false;for(const [a,b] of (s.breaks||[])){const h=t-Math.floor(t/24)*24;if(a<=h&&h<b){t+=b-h;moved=true}}if(s.stop&&t>=s.stop[0]&&t<s.stop[0]+s.stop[1]){t=s.stop[0]+s.stop[1];moved=true}if(!moved)return t}return t}
 function nextWave(t,w){const day=Math.floor(t/24),ws=[...w].sort((a,b)=>a-b);for(let d=day;d<day+8;d++)for(const x of ws)if(d*24+x>=t)return d*24+x;return t}
 function resolveMoves(P){if(!(P.layout&&P.m_per_px>0))return;const pos={};P.layout.forEach(l=>pos[l.id]=[l.x+l.w/2,l.y+l.h/2]);
   P.stages.forEach((s,i)=>{if(s.kind==="move"&&s.vehicle!=="pipe"&&s.vehicle!=="conveyor"){const a=pos[P.stages[i-1].loc],b=pos[P.stages[i+1].loc],m=(Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]))*P.m_per_px;s.hours=(m/((P.speed_kmh||6)*1000/60)+(P.handling_min==null?6:P.handling_min))/60}})}
@@ -21,7 +21,8 @@ const realProcess=s=>s.kind==="process"&&s.capacity==null,meanHours=(P,s,p)=>s.h
 function yieldLow(rng,s){if(!s.yield_min||!s.yield_mean)return false;const m=s.yield_mean,cv=Math.max(s.yield_cv==null?0.02:s.yield_cv,1e-6),k=m*(1-m)/((cv*m)**2)-1;if(k<=0)throw new Error("yield_cv too large for this yield_mean");return rng.beta(m*k,(1-m)*k)<s.yield_min}
 // One lot on one unit, from the moment it is seized: maintenance, changeover, material wait, process, breakdowns, repeats. Used by both engines.
 function serve(P,rng,s,u,product,seized,credit,stat,inWin){const seg=[];let c=seized;const cv=s.cv==null?0.1:s.cv,mean=meanHours(P,s,product);
-  const add=(kind,d)=>{if(d>0){seg.push([kind,c,c+d]);if(kind!=="short")credit(kind,c,c+d);c+=d}};
+  const put=(kind,d)=>{if(d>0){seg.push([kind,c,c+d]);if(kind!=="short")credit(kind,c,c+d);c+=d}};
+  const add=(kind,d)=>{if(s.stop&&d>0&&c<=s.stop[0]&&s.stop[0]<c+d){const a=s.stop[0]-c;put(kind,a);put("repair",s.stop[1]);d-=a}put(kind,d)};      // a one-off stop of the resource falls inside
   if(s.pm_every_h&&(u.sincePm||0)>=s.pm_every_h){add("pm",s.pm_hours||0);u.sincePm=0}
   if(u.last!==null&&u.last!==product&&(s.changeover||0)>0)add("setup",s.changeover);
   u.last=product;if(s.shortage_p&&rng.u()<s.shortage_p)add("short",rng.gamma(s.shortage_hours||0,0.5));
@@ -198,7 +199,11 @@ function leadSplit(P,R){const out={n:0,total:0,parts:{work:0,queue:0,wait:0,move
       if(s.kind==="process"||rack){add(k,rack?"wait":"work",end-start);add(k,"queue",start-arrive)}else add(k,s.kind==="move"||s.kind==="wave"?"move":"wait",end-arrive);
       add(k,"block",leave-end)}}
   return out}
+// ---- lots in the plant at n moments, every `step` hours from `from` ----------
+function wipSeries(R,{from,step,n}){const d=new Array(n+1).fill(0),at=t=>Math.min(n,Math.max(0,Math.ceil((t-from)/step)));
+  for(const b of R.batches){d[at(b.r)]++;if(b.d!=null)d[at(b.d)]--}let w=0;return d.slice(0,n).map(x=>w+=x)}
+const extraOf=(P,R,want)=>want==="split"?leadSplit(P,R):want?wipSeries(R,want):null;      // what a background simulation returns besides its averages
 function slug(x){return x.toLowerCase().replace(/\(.*?\)/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")}
 function mqtt(e,t0){return{topic:"fictitious-plant/"+slug(e.stage)+"/"+slug(e.src),payload:{ts:isoAt(e.t+t0),lot:e.lot,product:e.p,kind:e.kind,msg:e.detail,...(e.doc?{doc:e.doc}:{})}}}
 function mqttLines(ev,t0){return ev.map(e=>{const m=mqtt(e,t0);return JSON.stringify({topic:m.topic,payload:m.payload})}).join("\n")}
-if(typeof module!=="undefined")Object.assign(module.exports,{buildEvents,eventsCsv,lotLabel,clockLabel,pickEvents,mqtt,mqttLines,isoAt,shelfDays,levers,nominalLoads,leadSplit});
+if(typeof module!=="undefined")Object.assign(module.exports,{buildEvents,eventsCsv,lotLabel,clockLabel,pickEvents,mqtt,mqttLines,isoAt,shelfDays,levers,nominalLoads,leadSplit,wipSeries});

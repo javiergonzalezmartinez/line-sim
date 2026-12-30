@@ -27,6 +27,8 @@ FEATURES = {
     "CONWIP with 5 cards": dict(conwip=5),
     "preventive maintenance": dict(pm=(100, 6)),
     "buffers of 0 and 1": dict(buffer=(0, 1)),
+    "a one-off stop": dict(stop=(400.25, 50)),
+    "a one-off stop with buffers, maintenance and cards": dict(stop=(300.5, 30), buffer=(1, 2), pm=(80, 4), conwip=9),
     "everything at once": dict(dispatch="same_product_first", dispatch_max_wait_h=100, conwip=9, pm=(80, 4), buffer=(1, 2), hours_factor={"A": 1.1, "B": 0.9, "C": 1.0}),
 }
 
@@ -35,7 +37,7 @@ def feature_plant(o):
     import dataclasses
     o = dict(o)
     p = load("examples/dispatch_fifo.json")
-    pm, buf = o.pop("pm", None), o.pop("buffer", None)
+    pm, buf, stop = o.pop("pm", None), o.pop("buffer", None), o.pop("stop", None)
     stages = []
     for k, s in enumerate(p.stages):
         c = dict(cv=0, breakdown_p=0, retest_p=0, **({"p": 0} if s.kind == "hold" else {}))
@@ -43,6 +45,8 @@ def feature_plant(o):
             c.update(pm_every_h=pm[0], pm_hours=pm[1])
         if buf and s.kind in ("process", "move"):
             c.update(buffer=buf[k % 2])
+        if stop and s.kind == "process":
+            c.update(stop=stop)
         stages.append(dataclasses.replace(s, **c))
     return dataclasses.replace(p, stages=stages, horizon=1200, **o)
 
@@ -112,5 +116,14 @@ def split():
     return report.split(calm, [simulate(calm)])
 
 
+def books():
+    """Workbooks as base64, with what plantsim.xlsx reads in them."""
+    import base64
+    sys.path.insert(0, "tests")
+    from test_limits import ONE, TWO, workbook
+    from plantsim.xlsx import read_sheets
+    return [{"raw": base64.b64encode(b).decode(), "sheets": read_sheets(b)} for b in (workbook(ONE), workbook(TWO, title=False))]
+
+
 if __name__ == "__main__":
-    json.dump({"logs": logs(), "split": split(), "zero": ref("examples/pharma_flow.json", True), "stat": ref("examples/pharma_flow.json", False, tuple(range(1, 21))), "bufzero": ref("examples/pharma_buffers.json", True), "features": features(), "plants": plants(), "noisy": noisy("examples/pm_b.json"), "bufstat": ref("examples/pharma_buffers.json", False, tuple(range(1, 21)))}, open(sys.argv[1], "w"))
+    json.dump({"logs": logs(), "split": split(), "books": books(), "zero": ref("examples/pharma_flow.json", True), "stat": ref("examples/pharma_flow.json", False, tuple(range(1, 21))), "bufzero": ref("examples/pharma_buffers.json", True), "features": features(), "plants": plants(), "noisy": noisy("examples/pm_b.json"), "bufstat": ref("examples/pharma_buffers.json", False, tuple(range(1, 21)))}, open(sys.argv[1], "w"))

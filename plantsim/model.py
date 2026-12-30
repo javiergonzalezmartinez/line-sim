@@ -49,6 +49,7 @@ class Stage:
     buffer: Optional[int] = None    # max lots waiting in front of a process/move stage (None = unlimited). With a limit, a finished lot stays in its resource (blocked) until there is room
     capacity: Optional[int] = None  # kind "wait": max lots resting at once (e.g. quarantine rack positions). None = unlimited. A wait with a capacity is modelled as a process stage with that many resources (no changeover, no breakdowns)
     breaks: Optional[list] = None   # daily gaps [[from_hour, to_hour], ...] (lunch, shift handover): no NEW lot starts inside a gap; a lot already running is not interrupted
+    stop: Optional[tuple] = None    # one-off stoppage (from_hour, hours) of the whole resource: no lot starts, and a lot inside waits until it is over (counted as repair)
     shortage_p: float = 0.0         # process stages: chance that the material for a lot is not there when its turn comes (the resource then waits, idle, not counted as working)
     shortage_hours: float = 0.0     # mean wait for the missing material (h)
     events: Optional[list] = None   # signal/transaction templates for the event layer (used by the browser view)
@@ -134,6 +135,8 @@ class Plant:
             for a, b in (s.breaks or []):
                 if not 0 <= a < b <= 24:
                     raise ValueError(f"{s.name}: each break must satisfy 0 <= from < to <= 24")
+            if s.stop is not None and not (len(s.stop) == 2 and s.stop[0] >= 0 and s.stop[1] > 0 and s.kind in ("process", "move", "hold")):
+                raise ValueError(f"{s.name}: stop must be [from_hour >= 0, hours > 0] and only applies to process, move and hold stages")
             if s.kind not in ("process", "move", "wait", "wave", "hold"):
                 raise ValueError(f"{s.name}: unknown kind {s.kind}")
             if s.vehicle is not None and (s.kind != "move" or s.vehicle not in VEHICLES):
@@ -309,9 +312,20 @@ def _next_open(t: float, s: Stage) -> float:
             if a <= h < b:
                 t += b - h
                 moved = True
+        if s.stop and s.stop[0] <= t < s.stop[0] + s.stop[1]:
+            t = s.stop[0] + s.stop[1]
+            moved = True
         if not moved:
             return t
     return t
+
+
+def _spans(s: Stage, kind: str, a: float, d: float) -> list:
+    """[(kind, from, to)] of d hours of work from a. A one-off stop that falls inside splits it and adds its hours, as repair."""
+    if s.stop and a <= s.stop[0] < a + d:
+        cut, h = s.stop
+        return [(kind, a, cut), ("repair", cut, cut + h), (kind, cut + h, a + d + h)]
+    return [(kind, a, a + d)]
 
 
 def _next_window(t: float, s: Stage) -> float:
@@ -412,24 +426,30 @@ def simulate_fifo(plant: Plant) -> Result:
             wait = start - at
             cur = start
             if last[key][j] is not None and last[key][j] != b.product and s.changeover > 0:
-                credit("setup", st, cur, cur + s.changeover)
-                cur += s.changeover
+                for kind, x, y in _spans(s, "setup", cur, s.changeover):
+                    credit(kind, st, x, y)
+                    cur = y
             last[key][j] = b.product
             if s.shortage_p and rng.random() < s.shortage_p:
                 m = _gamma(rng, s.shortage_hours, 0.5)
                 if w0 <= cur < w1:
                     st.short_lots += 1
                     st.short_hours += m
-                cur += m
+                for kind, x, y in _spans(s, "short", cur, m):
+                    if kind == "repair":
+                        credit(kind, st, x, y)
+                    cur = y
             pstart = cur
             dur = _gamma(rng, s.hours, s.cv)
             while True:
-                credit("busy", st, cur, cur + dur)
-                cur += dur
+                for kind, x, y in _spans(s, "busy", cur, dur):
+                    credit(kind, st, x, y)
+                    cur = y
                 if s.breakdown_p and rng.random() < s.breakdown_p:
                     r = _gamma(rng, s.repair, 0.5)
-                    credit("repair", st, cur, cur + r)
-                    cur += r
+                    for kind, x, y in _spans(s, "repair", cur, r):
+                        credit(kind, st, x, y)
+                        cur = y
                 low = _yield_low(rng, s)
                 if low and w0 <= cur < w1:
                     st.low_yield += 1
@@ -600,29 +620,36 @@ def simulate_des(plant: Plant) -> Result:
             wait = start - rec[1]
             cur = start
             if s.pm_every_h and u.get("since_pm", 0.0) >= s.pm_every_h:
-                credit("pm", k, cur, cur + s.pm_hours)       # preventive maintenance before the next lot
-                cur += s.pm_hours
+                for kind, x, y in _spans(s, "pm", cur, s.pm_hours):       # preventive maintenance before the next lot
+                    credit(kind, k, x, y)
+                    cur = y
                 u["since_pm"] = 0.0
             if u["last"] is not None and u["last"] != b.product and s.changeover > 0:
-                credit("setup", k, cur, cur + s.changeover)
-                cur += s.changeover
+                for kind, x, y in _spans(s, "setup", cur, s.changeover):
+                    credit(kind, k, x, y)
+                    cur = y
             u["last"] = b.product
             if s.shortage_p and rs(i, k, "shortage").random() < s.shortage_p:
                 m = _gamma(rs(i, k, "shortage_h"), s.shortage_hours, 0.5)
                 if w0 <= cur < w1:
                     stats[k].short_lots += 1
                     stats[k].short_hours += m
-                cur += m
+                for kind, x, y in _spans(s, "short", cur, m):
+                    if kind == "repair":
+                        credit(kind, k, x, y)
+                    cur = y
             rec[2] = cur
             dur = _gamma(rs(i, k, "dur"), plant.mean_hours(s, b.product), s.cv)
             while True:
-                credit("busy", k, cur, cur + dur)
-                cur += dur
+                for kind, x, y in _spans(s, "busy", cur, dur):
+                    credit(kind, k, x, y)
+                    cur = y
                 u["since_pm"] = u.get("since_pm", 0.0) + dur
                 if s.breakdown_p and rs(i, k, "breakdown").random() < min(1.0, s.breakdown_p * (1.0 + s.wear_per_100h * u["since_pm"] / 100.0)):
                     r = _gamma(rs(i, k, "repair"), s.repair, 0.5)
-                    credit("repair", k, cur, cur + r)
-                    cur += r
+                    for kind, x, y in _spans(s, "repair", cur, r):
+                        credit(kind, k, x, y)
+                        cur = y
                 low = _yield_low(rs(i, k, "yield"), s)
                 if low and w0 <= cur < w1:
                     stats[k].low_yield += 1

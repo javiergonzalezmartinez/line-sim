@@ -56,6 +56,8 @@ Python standard library only, no network, no paid services. One page alone: `pyt
 - `levers_home_care.html`: What to improve first (home care) (`--levers-view`)
 - `roadmap_automotive.html`: Road map of improvements (automotive) (`--roadmap-view`)
 - `informe_farmaceutica.html`: Executive report in Spanish (pharma) (`--report`)
+- `capacity_automotive.html`: How much the plant can take (automotive) (`--capacity-view`)
+- `stops_automotive.html`: What if a resource stops (automotive) (`--stop-view`)
 - `sensitivity.html`: One-at-a-time sensitivity (tornado) (`--sens-view`)
 - `pm.html`: Preventive maintenance what-if (`--whatif-view`)
 

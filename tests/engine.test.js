@@ -179,3 +179,13 @@ test('challenge of each factory: it can be won, no single change wins it, and mo
     assert.ok(cost <= points, n); assert.ok(mean(q, 12) <= days, `${n}: ${mean(q, 12)}`); for (const l of levers(P)) if (l.kind in COST) assert.ok(mean(l.plant, 3) > days, `${n}: ${l.kind} ${l.at} alone`);
   }
 });
+
+test('Excel workbooks: the page reads the same cells as Python, and finds the sheet and the header', async () => {
+  for (const b of ref.books) { const raw = new Uint8Array(Buffer.from(b.raw, 'base64')); assert.deepStrictEqual(await LOTLOG.sheets(raw), b.sheets); const r = LOTLOG.read(await LOTLOG.book(raw)); assert.strictEqual(r.length, 12); assert.ok(Math.abs(r[0].end - r[0].start - .75) < 1e-6); }
+  await assert.rejects(() => LOTLOG.sheets(new Uint8Array([80, 75, 3, 4, ...Array(40).fill(0)])), /dañado/);
+});
+
+test('lots in the plant at regular moments', () => {
+  const { wipSeries } = require('../plantsim/engine.js'), r = simulate(plant('automotive')), from = 370, step = 6;
+  wipSeries(r, { from, step, n: 60 }).forEach((w, i) => { const t = from + i * step; assert.strictEqual(w, r.batches.filter(b => b.r <= t && (b.d == null || b.d > t)).length); });
+});

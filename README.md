@@ -32,6 +32,8 @@ Python 3.9 or later. From the repository folder:
 |---|---|
 | What should I improve first? | `examples/home_care.json --levers-view levers.html` |
 | And after that, what next? | `examples/automotive.json --roadmap-view roadmap.html` |
+| How much can the plant take? | `examples/automotive.json --capacity-view capacity.html` |
+| What if a machine stops for a day? | `examples/automotive.json --stop-view stops.html --stop-hours 24` |
 | Is scenario B really better than A, or is it noise? | `examples/whatif_a.json --whatif examples/whatif_b.json --whatif-view whatif.html` |
 | Which resource limits the plant, and how does it move over time? | `examples/whatif_a.json --bottleneck-view b.html --pareto-view p.html` |
 | Where do the machine hours go? | `examples/pharma_flow.json --kpis kpis.html --oee-view oee.html` |
@@ -60,17 +62,18 @@ All of them: [gallery](docs/GALLERY.md).
 Three ways, from the easiest:
 
 1. **On the 3D page**, without touching a file: the button "+ Crear la mía" starts a plant from scratch or from a copy of a factory, with a card per step. It stays in the browser and can be saved as JSON for the commands above.
-2. **From a production log**, also on the 3D page ("+ Desde un histórico": pick a CSV or paste the rows from a spreadsheet) or with a command: `python3 -m plantsim.lotlog log.csv --out my_plant.json --check fit.html` estimates stages, hours, machines, changeovers and shifts from a CSV with lot, stage, start and end (better with product and resource), and compares the simulated plant with the log. To try it with a known answer, `--log-csv log.csv` writes the log of any example.
+2. **From a production log**, also on the 3D page ("+ Desde un histórico": pick an Excel workbook or a CSV, or paste the rows) or with a command: `python3 -m plantsim.lotlog log.csv --out my_plant.json --check fit.html` estimates stages, hours, machines, changeovers and shifts from a CSV or .xlsx with lot, stage, start and end (better with product and resource), and compares the simulated plant with the log. To try it with a known answer, `--log-csv log.csv` writes the log of any example.
 3. **By hand**, editing the JSON file described below.
 
 | | |
 |---|---|
 | ![Editor](docs/img/editor.png)<br>The editor on the 3D page | ![Report](docs/img/report.png)<br>The report in Spanish |
 | ![Log](docs/img/log.png)<br>A plant from a production log | ![PDF](docs/img/pdf.png)<br>The PDF that the 3D page saves |
+| ![Gantt](docs/img/gantt.png)<br>What each machine does | ![Capacity](docs/img/capacity.png)<br>How much the plant can take |
 
 Real production data stays on your computer or phone: nothing is sent anywhere. Do not commit it to a public repository.
 
-The 3D page also keeps scenarios and compares them, sets a challenge for each factory (a target lead time with a few points to spend), and writes the report as a PDF.
+The 3D page also shows what each machine does over time (Gantt), finds the most the plant can take, ranks the machines by what a stop costs, keeps scenarios and compares them, sets a challenge for each factory (a target lead time with a few points to spend), and writes the report as a PDF.
 
 ## The plant file
 
