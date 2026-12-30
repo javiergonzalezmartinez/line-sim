@@ -395,6 +395,17 @@ def fit(rows: List[dict]) -> dict:
         pace = hours / max(1, len(first) - 1)
         spells = " and ".join(f"{a:g} to {b:g} h" for a, b in entry.get("breaks", []))
         notes.append("Lots only enter " + "; ".join(x for x in (f"from {entry['window'][0]:g} to {entry['window'][1]:g} h" if "window" in entry else "", f"not from {spells}" if spells else "", f"{entry['workdays']} days a week" if "workdays" in entry else "") if x))
+        if "window" in entry:                                      # nobody starts anything outside those hours either: the machines close too, an hour later so that the last lots get through
+            a, b, shut = *entry["window"], []
+            for s in stages:
+                hours = [e["start"] % 24 for e in rows if e["stage"] == s["name"]]
+                if s["kind"] != "wait" and "window" not in s and hours and min(hours) >= a and max(hours) <= b + 1:
+                    s["window"] = [a, min(24.0, b + 1)]
+                    if "workdays" in entry and all(e["start"] // 24 % 7 < entry["workdays"] for e in rows if e["stage"] == s["name"]):
+                        s["workdays"] = entry["workdays"]
+                    shut.append(s["name"])
+            if shut:
+                notes.append(f"No work starts outside those hours in {'any stage' if len(shut) == len(stages) else ', '.join(shut)}: taken as closed from {min(24.0, b + 1):g} to {a:g} h")
     leads = [xs[-1]["end"] - xs[0]["start"] for xs in sorted((lots[k] for k in whole), key=lambda xs: xs[0]["start"])]
     third = len(leads) // 3
     if st.mean(leads[-third:]) > 1.5 * st.mean(leads[:third]):

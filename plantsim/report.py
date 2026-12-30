@@ -55,8 +55,9 @@ def split(plant, runs) -> Dict[str, object]:
         for k, arrive, start, end, leave in b.trace:
             s = plant.stages[k]
             if s.kind == "process":
-                stages[s.name, "espera" if s.rack else "trabajo"] += end - start
-                stages[s.name, "cola"] += start - arrive
+                off = b.away.get(k, 0.0)                       # nobody on shift: it counts as waiting for the opening
+                stages[s.name, "espera" if s.rack else "trabajo"] += end - start - off
+                stages[s.name, "cola"] += start - arrive + off
             elif s.kind in ("move", "wave"):
                 stages[s.name, "transporte"] += end - arrive
             else:

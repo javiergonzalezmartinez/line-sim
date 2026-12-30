@@ -134,6 +134,10 @@ const LOTLOG = (() => {
     if (enter) {
       const cal = releaseCalendar({ release: enter }), end = first[first.length - 1], h = x => String(Math.floor(x)).padStart(2, "0") + ":" + String(Math.round(x % 1 * 60)).padStart(2, "0"); let t = first[0], hours = 0; while (t < end) { const e = Math.min(openUntil(t, cal), end); hours += e - t; t = nextOpen(Math.max(e, t + 1e-6), cal); } pace = hours / Math.max(1, first.length - 1);
       notes.push("Los lotes solo entran " + [enter.window ? `de ${h(enter.window[0])} a ${h(enter.window[1])}` : "", enter.breaks ? `con parón de ${enter.breaks.map(([a, b]) => `${h(a)} a ${h(b)}`).join(" y de ")}` : "", enter.workdays ? `${enter.workdays} días a la semana` : ""].filter(Boolean).join(", ") + ".");
+      if (enter.window) {                                            // nobody starts anything outside those hours either: the machines close too, an hour later so that the last lots get through
+        const [a, b] = enter.window, to = Math.min(24, b + 1), shut = stages.filter(s => { if (s.kind === "wait" || s.window) return false; const xs = rows.filter(e => e.stage === s.name).map(e => e.start), hs = xs.map(t => mod(t, 24)); if (!hs.every(x => x >= a && x <= b + 1)) return false; s.window = [a, to]; if (enter.workdays && xs.every(t => mod(div(t, 24), 7) < enter.workdays)) s.workdays = enter.workdays; return true; });
+        if (shut.length) notes.push(`Ningún trabajo empieza fuera de ese horario en ${shut.length === stages.length ? "ninguna etapa" : shut.map(s => s.name).join(", ")}: cuento con que están cerradas de ${h(to)} a ${h(a)}.`);
+      }
     }
     const leads = all.filter(xs => whole.has(xs[0].lot)).sort((a, b) => a[0].start - b[0].start).map(xs => xs[xs.length - 1].end - xs[0].start), third = Math.floor(leads.length / 3); if (mean(leads.slice(-third)) > 1.5 * mean(leads.slice(0, third))) notes.push("El plazo crece a lo largo del histórico: entraba más de lo que la planta podía hacer, así que comparar plazos no es del todo justo.");
     return { note: "Estimada desde un histórico con line-sim. Es un punto de partida, no un modelo validado.", about: { title: "Planta desde un histórico", es: { title: "Planta desde un histórico" } }, stages, products, release_every: round(Math.max(pace, 1e-4), 5), ...(enter ? { release: enter } : {}), horizon: every < .2 ? 336 : every < 12 ? 1680 : 3360, warmup: every < .2 ? 168 : 336, seed: 1, _route: [begins, ends], _estimates: notes };
@@ -149,6 +153,6 @@ const LOTLOG = (() => {
     r.batches.forEach(b => b.t.forEach(x => { const s = P.stages[x[0]]; if (x[2] >= P.warmup && x[2] <= P.horizon && ((s.kind === "process" && s.capacity == null) || (s.kind === "hold" && x[3] > x[2]))) out.push([x[2], b.id, x[0], [`L${String(b.id).padStart(5, "0")}`, name(b.p), name(s.name), s.kind === "process" ? `${name(s.name)} ${(x[5] || 0) + 1}` : "", when(x[2]), when(x[3])]]); }));
     return [["lote", "producto", "etapa", "maquina", "inicio", "fin"], ...out.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map(x => x[3])].map(x => x.map(cell).join(";")).join("\n") + "\n";
   }
-  return { read, heads, fit, stats, write, sheets, book, COLUMNS };
+  return { cells, separator, time, cell, read, heads, fit, stats, write, sheets, book, COLUMNS };
 })();
 if (typeof module !== "undefined") module.exports = LOTLOG;

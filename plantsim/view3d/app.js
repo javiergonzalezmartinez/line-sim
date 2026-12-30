@@ -27,20 +27,21 @@ function choose(i) {
   // doors: towards the aisles above and below. free: the outer wall where a truck can park (-1 left, 1 right, 0 none)
   room.forEach(r => { const mates = room.filter(q => q !== r && q.row === r.row); r.up = r.row > 0; r.down = r.row < rows.length - 1 || rows.length === 1; r.left = !mates.some(q => q.x < r.x); r.right = !mates.some(q => q.x > r.x); });
   shape = []; BASE.stages.forEach((s, k) => { shape[k] = s.load in LOAD ? s.load : k ? shape[k - 1] : "pallet"; });
-  const trips = BASE.stages.filter(s => s.kind === "move").map(s => s.hours).sort((a, b) => a - b); slow = clamp((trips[trips.length >> 1] || .2) / 1.7, .05, .2);
+  const trips = BASE.stages.filter(s => s.kind === "move").map(s => s.hours).sort((a, b) => a - b); const work = BASE.stages.filter(s => s.kind === "process").map(s => s.hours).sort((a, b) => a - b), usual = work[work.length >> 1] || 1; slow = clamp((trips[trips.length >> 1] || Math.min(.34, usual / 2)) / 1.7, usual < .2 ? .0005 : .05, .2);
   DEF = { every: BASE.release_every, seed: BASE.seed, brk: 1, chg: 1, open: false, buf: !!BASE.bufOn, room: 0, rule: BASE.dispatch || "fifo", cards: BASE.conwip || 0, sv: {}, mod: {} };
-  BASE.stages.forEach(s => { if (visible(s) || s.pool) DEF.sv[resource(s)] = units(s); });
+  BASE.stages.forEach(s => { if (visible(s) || s.pool) DEF.sv[resource(s)] = units(s); }); for (const c in BASE.crews || {}) if (BASE.stages.some(s => s.crew === c)) DEF.sv[c] = Math.max(...BASE.crews[c].shifts.map(x => x[2]));
   G = clone(DEF);
 }
 
 // ---------- model ----------
+const crewOf = k => BASE.crews && BASE.crews[k];                      // people: the slider is the largest shift, and the others change by the same number
 function params(g) {
   const q = clone(BASE), m = (kind, s) => g.mod[kind + "|" + s.name] || 1; q.release_every = g.every; q.seed = g.seed; q.dispatch = g.rule; q.conwip = g.cards > 0 ? g.cards : null;
   q.stages.forEach(s => {
     const n = g.sv[resource(s)]; if (n) { if (isRack(s)) s.capacity = n; else s.servers = n; }
     if (s.breakdown_p) s.breakdown_p = Math.min(1, s.breakdown_p * g.brk * m("repair", s)); if (s.changeover) s.changeover *= g.chg * m("setup", s); s.hours *= m("wait", s);
     if (g.buf && s.bufferOpt != null) s.buffer = s.bufferOpt + g.room; if (g.open) { delete s.window; s.workdays = 7; }
-  }); return q;
+  }); for (const c in q.crews || {}) if (c in DEF.sv) q.crews[c].shifts.forEach(x => { x[2] = Math.max(0, x[2] + g.sv[c] - DEF.sv[c]); }); return q;
 }
 // Jobs of every machine and vehicle, as the engine recorded them (unit, seizure, release and segments)
 function assign() {
@@ -51,19 +52,25 @@ function assign() {
 }
 const allUnits = () => [...Object.values(fleet).flatMap(f => f.units), ...jobs.filter(Boolean).flat()];
 function run() {
-  P = params(G); R = simulate(P); assign(); if (!base) base = JSON.stringify(G) === JSON.stringify(DEF) ? R : simulate(params(DEF));
+  P = params(G); R = simulate(P); assign(); if (!base) base = JSON.stringify(G) === JSON.stringify(DEF) ? R : simulate(params(DEF)); U = unit(base.leadDays);
   vis = R.batches.filter(b => b.d > t0 && b.r < P.horizon); EV = buildEvents(P, R, t0, P.horizon, null); waves = [...new Set(vis.filter(b => !b.rej).map(b => b.d))].sort((a, b) => a - b);
-  if (sel != null && !vis.find(b => b.id === sel)) sel = null; kpis(); util(); strip(); if (scene) units3d(); lastLog = -1; lotKey = ""; TOOLS.changed(); LIMITS.changed();
+  if (sel != null && !vis.find(b => b.id === sel)) sel = null; kpis(); util(); strip(); if (scene) units3d(); lastLog = -1; lotKey = ""; TOOLS.changed(); LIMITS.changed(); USE.changed(); ORDER.changed();
 }
 function state(b, t) { if (t < b.r || t >= b.d) return null; let r = null; for (const x of b.t) { if (x[1] <= t) r = x; else break; } if (!r) return null; return { r, k: r[0], s: P.stages[r[0]], ph: t < r[2] ? "wait" : t < r[3] ? "proc" : "block" }; }
 const at = (a, t) => { let lo = 0, hi = a.length; while (lo < hi) { const m = lo + hi >> 1; a[m].s0 <= t ? lo = m + 1 : hi = m; } return lo - 1; };
+const away = (r, t) => !!P.stages[r[0]].crew && t < r[3] && !(r[7] || []).some(g => t >= g[1] && t < g[2]);      // its people are off shift
 const inRepair = (r, t) => (r[7] || []).some(g => g[0] === "repair" && t >= g[1] && t < g[2]);
 
 // ---------- panels ----------
-const n1 = (x, d = 1) => x.toFixed(d).replace(".", ","), sign = x => { const t = n1(Math.abs(x)); return (t === "0,0" ? "" : x < 0 ? "−" : "+") + t; };
+// A lead time is written in days, hours or minutes, whatever suits the plant (its base case), and always in the same unit for that plant
+const UNITS = [[.1, 1440, "minutos", "min"], [1, 24, "horas", "h"], [Infinity, 1, "días", "d"]], unit = d => { const u = UNITS.find(u => d < u[0]) || UNITS[2]; return { k: u[1], word: u[2], short: u[3] }; };
+let U = unit(9);
+const hrs = h => (h >= 1 || h === 0 ? n1(h) + " h" : h >= 1 / 60 ? n1(h * 60) + " min" : n1(h * 3600, 0) + " s");
+const lead = (d, n = 1) => n1(d * U.k, n) + " " + U.word, dlead = d => sign(d * U.k) + " " + U.short;
+const n1 = (x, d = 1) => Math.abs(x) >= 1000 ? Math.round(x).toLocaleString("es-ES", { useGrouping: "always" }).replace("-", "−") : x.toFixed(d).replace(".", ","), sign = x => { const t = n1(Math.abs(x)); return (t === "0,0" ? "" : x < 0 ? "−" : "+") + t; };
 function kpis() {
   const c = (v, t, b, cls = "") => `<div><b class="${cls}">${v}</b><span>${t}</span><span>${b}</span></div>`, per = BASE.about && BASE.about.units_per_lot;
-  $("kpi").innerHTML = c(n1(R.throughput), "lotes por semana" + (per ? `, ${Math.round(R.throughput * per).toLocaleString("es-ES", { maximumSignificantDigits: 3 })} ${esc(about.unit || "")}` : ""), "caso base " + n1(base.throughput)) + c(n1(R.leadDays) + " d", "plazo medio", "caso base " + n1(base.leadDays) + " d")
+  $("kpi").innerHTML = c(n1(R.throughput), "lotes por semana" + (per ? `, ${Math.round(R.throughput * per).toLocaleString("es-ES", { maximumSignificantDigits: 3 })} ${esc(about.unit || "")}` : ""), "caso base " + n1(base.throughput)) + c(n1(R.leadDays * U.k) + " " + U.short, "plazo medio", "caso base " + n1(base.leadDays * U.k) + " " + U.short)
     + c(esc(es(R.bottleneck)), "recurso más ocupado", "caso base " + esc(low(es(base.bottleneck))), "t") + c(R.rejected, "lotes rechazados", "caso base " + base.rejected) + c('<i id="wip" style="font-style:normal"></i>', "lotes en planta ahora", '<i id="fin" style="font-style:normal"></i>');
 }
 function util() {
@@ -72,15 +79,16 @@ function util() {
     if (s.kind === "process" && (s.capacity == null || s.machine)) rows.push([es(s.name), R.util[k]]);
     else if (s.kind === "move" && !seen[resource(s)]) { seen[resource(s)] = 1; const u = { process: 0, setup: 0, repair: 0, pm: 0, blocked: 0 }; P.stages.forEach((q, j) => { if (q.kind === "move" && resource(q) === resource(s)) for (const x in u) u[x] += R.util[j][x]; }); if (s.pool || u.process + u.blocked > .1) rows.push([es(resource(s)), u]); }
   });
+  for (const c in R.crews) rows.push([es(c) + " (personas)", { process: R.crews[c].there ? R.crews[c].used / R.crews[c].there : 0, setup: 0, repair: 0, pm: 0, blocked: 0 }]);
   $("util").innerHTML = rows.map(([n, u]) => `<div class="bar"><span>${esc(n)}</span><div class="steps">${[["process", GREEN], ["setup", AMBER], ["repair", RED], ["pm", BLUE], ["blocked", BROWN]].map(([k, c]) => `<i style="width:${100 * u[k]}%;background:${c}"></i>`).join("")}</div><b>${Math.round(100 * (u.process + u.setup + u.repair + u.pm + u.blocked))}%</b></div>`).join("");
 }
 const RULES = () => [["fifo", "Por orden de llegada"], ["same_product_first", "Primero el mismo producto"]].concat(BASE.hours_factor ? [["spt", "Primero el más corto"]] : [], BASE.due_h != null ? [["edd", "Primero el que vence antes"], ["cr", "Ratio crítico"]] : []);
-const fmt = (v, u) => u === "tope" ? (v ? String(v) : "sin límite") : String(v).replace(".", ",") + (u === "×" ? "×" : u ? " " + u : "");
+const fmt = (v, u) => u === "h" && v < 1 ? v < 1 / 60 ? n1(v * 3600, 0) + " s" : n1(v * 60, v < 1 / 6 ? 1 : 0) + " min" : u === "tope" ? (v ? String(v) : "sin límite") : String(v).replace(".", ",") + (u === "×" ? "×" : u ? " " + u : "");
 let PAR = [];
 function form() {
-  const loads = nominalLoads(clone(BASE)), res = Object.keys(DEF.sv), main = res.filter(k => (loads[k] || { total: 0 }).total >= .45 || BASE.stages.some(s => s.pool === k)), rest = res.filter(k => !main.includes(k));
-  const row = k => ["sv", k, es(k), 1, Math.max(4, DEF.sv[k] + 2), 1, ""], e = BASE.release_every, step = e >= 8 ? 1 : .1, r1 = x => Math.round(x / step) * step;
-  PAR = [["", "every", "Entra un lote cada", +r1(e * .5).toFixed(1), +r1(e * 2).toFixed(1), step, "h"], ...main.map(row), ["", "brk", "Probabilidad de avería", 0, 4, .5, "×"], ["", "chg", "Duración del cambio de producto", 0, 2, .25, "×"], ["", "cards", "Máximo de lotes en planta", 0, Math.max(20, Math.ceil(base.batches.length / 12)), 1, "tope"], ["", "seed", "Semilla aleatoria", 1, 50, 1, ""], ...rest.map(row)];
+  const loads = nominalLoads(clone(BASE)), res = Object.keys(DEF.sv), main = res.filter(k => crewOf(k) || (loads[k] || { total: 0 }).total >= .45 || BASE.stages.some(s => s.pool === k)), rest = res.filter(k => !main.includes(k));
+  const row = k => ["sv", k, crewOf(k) ? es(k) + ", personas por turno" : es(k), crewOf(k) ? Math.ceil(Math.max(1, ...BASE.stages.filter(s => s.crew === k).map(s => s.crew_n ?? 1))) : 1, Math.max(4, DEF.sv[k] + (crewOf(k) ? Math.max(3, Math.ceil(DEF.sv[k] / 2)) : 2)), 1, ""], e = BASE.release_every, step = e >= 8 ? 1 : e >= 1 ? .1 : 10 ** Math.floor(Math.log10(e)) / 20, r1 = x => Math.round(x / step) * step, places = e >= 1 ? 1 : 6;
+  PAR = [["", "every", "Entra un lote cada", +r1(e * .5).toFixed(places), +r1(e * 2).toFixed(places), step, "h"], ...main.map(row), ["", "brk", "Probabilidad de avería", 0, 4, .5, "×"], ["", "chg", "Duración del cambio de producto", 0, 2, .25, "×"], ["", "cards", "Máximo de lotes en planta", 0, Math.max(20, Math.ceil(base.batches.length / 12)), 1, "tope"], ["", "seed", "Semilla aleatoria", 1, 50, 1, ""], ...rest.map(row)];
   const slider = ([g, k, t, a, b, s, u], i) => { const v = g ? G.sv[k] : G[k]; return `<label>${esc(t)}<output id="o${i}">${fmt(v, u)}</output><input id="p${i}" type="range" min="${a}" max="${b}" step="${s}" value="${v}"></label>`; }, cut = PAR.length - rest.length, all = PAR.map(slider);
   const shut = BASE.stages.filter(s => s.window || (s.workdays != null && s.workdays < 7)).map(s => es(s.name)), tick = (id, on, text) => `<label class="ck"><input id="${id}" type="checkbox"${on ? " checked" : ""}>${text}</label>`;
   $("par").innerHTML = all.slice(0, cut).join("") + (shut.length ? tick("open", G.open, "Abrir a todas horas: " + esc(shut.join(", "))) : "") + (BASE.stages.some(s => s.bufferOpt != null) ? tick("buf", G.buf, "Espacio limitado entre etapas (puede haber bloqueos)") : "")
@@ -108,10 +116,10 @@ function lotCard() {
   const b = vis.find(x => x.id === sel), t = T + t0, st = state(b, t), key = sel + "|" + (st ? st.k + st.ph : t < b.r ? "pre" : "fin") + Math.floor(t * 4); if (key === lotKey) return; lotKey = key; el.hidden = false;
   let work = 0, wait = 0, parts = ""; const tot = b.d - b.r;
   for (const r of b.t) { const w = Math.max(0, Math.min(t, r[2]) - r[1]), p = Math.max(0, Math.min(t, r[3]) - r[2]), bl = Math.max(0, Math.min(t, r[4]) - r[3]), s = P.stages[r[0]], idle = s.kind !== "move" && (s.kind !== "process" || (s.capacity != null && s.machine !== "fermenter")); wait += w + bl + (idle ? p : 0); work += idle ? 0 : p; parts += `<i style="width:${100 * w / tot}%;background:${GREY}"></i><i style="width:${100 * p / tot}%;background:${idle ? GREY : GREEN}"></i><i style="width:${100 * bl / tot}%;background:${BROWN}"></i>`; }
-  const doing = s => s.kind === "wait" || s.kind === "wave" || (s.capacity != null && s.machine !== "fermenter") ? "en espera" : s.kind === "hold" ? "retenido hasta la liberación" : st.ph === "wait" ? (t >= st.r[6] && st.r[5] != null ? "preparando la máquina" : "en cola") : inRepair(st.r, t) ? "parado por avería" : st.ph === "block" ? "bloqueado: no hay sitio delante" : s.kind === "move" ? "en traslado" : "en proceso";
+  const doing = s => s.kind === "wait" || s.kind === "wave" || (s.capacity != null && s.machine !== "fermenter") ? "en espera" : s.kind === "hold" ? "retenido hasta la liberación" : st.ph === "wait" ? (t >= st.r[6] && st.r[5] != null && !away(st.r, t) ? "preparando la máquina" : "en cola") : st.ph === "proc" && away(st.r, t) ? "a medias, hasta que vuelva el turno" : inRepair(st.r, t) ? "parado por avería" : st.ph === "block" ? "bloqueado: no hay sitio delante" : s.kind === "move" ? "en traslado" : "en proceso";
   const where = st ? es(st.s.name) + ", " + doing(st.s) : t < b.r ? "aún no ha llegado" : b.rej ? "rechazado por calidad" : "expedido";
   if (!$("unf")) { el.innerHTML = '<div class="top"><h2 id="lt" style="margin:0"></h2><button id="unf" type="button">Dejar de seguir</button></div><p id="lw"></p><div class="steps" id="ls"></div><p class="key"><span id="l1"></span><span id="l2"></span></p>'; $("unf").onclick = () => { sel = null; }; }
-  $("lt").textContent = lotLabel(b.id) + " · " + (names[b.p] || "producto " + b.p); $("lw").textContent = where[0].toUpperCase() + where.slice(1); $("ls").innerHTML = parts; $("l1").innerHTML = `<i style="background:${GREEN}"></i>${n1(work)} h trabajando o en traslado`; $("l2").innerHTML = `<i style="background:${GREY}"></i>${n1(wait)} h esperando`;
+  $("lt").textContent = lotLabel(b.id) + " · " + (names[b.p] || "producto " + b.p); $("lw").textContent = where[0].toUpperCase() + where.slice(1); $("ls").innerHTML = parts; $("l1").innerHTML = `<i style="background:${GREEN}"></i>${hrs(work)} trabajando o en traslado`; $("l2").innerHTML = `<i style="background:${GREY}"></i>${hrs(wait)} esperando`;
 }
 
 // ---------- lots in the plant over time, now and in the base case ----------
@@ -177,16 +185,17 @@ function build() {                                                  // floor, wa
 }
 function units3d() {                                                // machines and vehicles: rebuilt when their number changes
   const sig = JSON.stringify([N, G.sv]); if (units3d.sig === sig && mach.length) return; units3d.sig = sig; mach.forEach(a => a && a.forEach(m => world.remove(m.g))); Object.values(cars).forEach(a => a.forEach(c => c && world.remove(c)));
-  const here = {}, kind = P.stages.map(s => s.kind === "process" && (s.capacity == null || s.machine) ? machineOf(s) : null), gate = (s, k) => ["dock", "tanker"].includes(kind[k]) && room[LI[s.loc]].truck;
+  const here = {}, kind = P.stages.map(s => s.kind === "process" && (s.capacity == null || s.machine) ? machineOf(s) : null), team = (m, s) => { if (s.crew) { m.men = Array.from({ length: Math.min(3, Math.max(1, Math.round(s.crew_n ?? 1))) }, (_, i) => person(m.g, -1 + i * .8, 1.75, "#2f6db5")); } return m; }, gate = (s, k) => ["dock", "tanker"].includes(kind[k]) && room[LI[s.loc]].truck;
   P.stages.forEach((s, k) => { if (kind[k] && !gate(s, k)) here[s.loc] = (here[s.loc] || 0) + (s.servers || 1); }); const used = {}; room.forEach(r => { r.busy = false; });
   mach = P.stages.map((s, k) => {
     if (!kind[k]) return null; const r = room[LI[s.loc]], n = s.servers || 1;
-    return Array.from({ length: n }, (_, j) => {
-      if (gate(s, k)) { const gap = Math.min(5.2, (r.d - 3) / Math.max(1, n - 1)); return machine(kind[k], r.x + r.truck * (r.w / 2 - 2.9), r.z + (j - (n - 1) / 2) * gap, 1, true); }
-      const i = used[s.loc] = (used[s.loc] ?? -1) + 1; if (r.truck) { r.busy = true; return machine(kind[k], r.x - r.truck * (r.w / 2 - 2.3 - 3.6 * i), r.z - r.d / 2 + 2.2, .85); }
-      const cols = Math.ceil(here[s.loc] / 2), step = Math.min(4.3, (r.w / 2 - 1.1) / cols); return machine(kind[k], r.x - 1.5 - step * ((i >> 1) + .5), r.z + (here[s.loc] === 1 ? 0 : (i % 2 ? 1 : -1) * r.d * .24), Math.min(1, step / 4.1));
-    });
+    return Array.from({ length: n }, (_, j) => team(spot(s, k, r, n, j), s));
   });
+  function spot(s, k, r, n, j) {
+    if (gate(s, k)) { const gap = Math.min(5.2, (r.d - 3) / Math.max(1, n - 1)); return machine(kind[k], r.x + r.truck * (r.w / 2 - 2.9), r.z + (j - (n - 1) / 2) * gap, 1, true); }
+    const i = used[s.loc] = (used[s.loc] ?? -1) + 1; if (r.truck) { r.busy = true; return machine(kind[k], r.x - r.truck * (r.w / 2 - 2.3 - 3.6 * i), r.z - r.d / 2 + 2.2, .85); }
+    const cols = Math.ceil(here[s.loc] / 2), step = Math.min(4.3, (r.w / 2 - 1.1) / cols); return machine(kind[k], r.x - 1.5 - step * ((i >> 1) + .5), r.z + (here[s.loc] === 1 ? 0 : (i % 2 ? 1 : -1) * r.d * .24), Math.min(1, step / 4.1));
+  }
   cars = {}; for (const key in fleet) cars[key] = fleet[key].units.map(() => { const make = VEHICLE[fleet[key].kind]; if (!make) return null; const c = make(); world.add(c); return c; });
 }
 function machine(kind, x, z, k, gate) {
@@ -223,8 +232,8 @@ function draw(now) {
     const v = cars[key][j]; v.position.set(p[0], 0, p[1]); v.rotation.y += Math.atan2(Math.sin(p[2] - v.rotation.y), Math.cos(p[2] - v.rotation.y)) * .25; where[key + j] = v;
   }));
   mach.forEach((a, k) => a && a.forEach((m, j) => {
-    const c = jobs[k][j][at(jobs[k][j], t)], s = !c || t >= c.out ? null : t >= c.e ? "block" : (c.seg.find(g => t >= g[1] && t < g[2]) || ["busy"])[0]; m.lm.color.set(s === null ? GREY : s === "block" ? BROWN : LAMP[s]);
-    m.warn.visible = s === "repair" && (!play || now % 900 < 600); if (s === "repair") cnt[roomOf(k)].r++; m.color(s === null || s === "setup" ? null : PC[c.b.p]); if (s === "busy") { if (m.spin && play) m.spin(now / 1000); } else if (m.rest) m.rest();
+    const c = jobs[k][j][at(jobs[k][j], t)], s = !c || t >= c.out ? null : t >= c.e ? "block" : (c.seg.find(g => t >= g[1] && t < g[2]) || [P.stages[k].crew ? null : "busy"])[0]; m.lm.color.set(s === null ? GREY : s === "block" ? BROWN : LAMP[s]);
+    m.warn.visible = s === "repair" && (!play || now % 900 < 600); if (s === "repair") cnt[roomOf(k)].r++; m.color(!c || t >= c.out || s === "setup" ? null : PC[c.b.p]); if (s === "busy") { if (m.spin && play) m.spin(now / 1000); } else if (m.rest) m.rest(); if (m.men) m.men.forEach(p => { p.visible = s !== null && s !== "block"; });
   }));
   vis.forEach(b => {
     const st = state(b, t); if (t >= b.d) out++; if (!st) return; wip++; const { r, s, k, ph } = st, hold = s.kind === "hold"; let x, z, y = .05, ry = 0, hidden = false, g = null;
@@ -257,7 +266,7 @@ function draw(now) {
 let last = 0, rate = 1;
 function loop(now) {
   const dt = Math.min((now - last) / 1000, .1); last = now;
-  if (play) { const v = $("sp").value, want = v === "auto" ? (moving ? slow : 3) : +v; rate = v === "auto" && want > rate ? rate + (want - rate) * Math.min(1, dt * 2.5) : want; let nt = T + dt * rate; if (v === "auto" && !moving) { let s = 1e9; Object.values(fleet).forEach(f => f.units.forEach(a => { const n = a[at(a, T + t0) + 1]; if (n) s = Math.min(s, n.s - t0 - .15); })); if (s > T && nt > s) nt = s + 1e-4; } T = nt > tmax ? 0 : nt; }
+  if (play) { const v = $("sp").value, want = v === "auto" ? (moving ? slow : slow < .05 ? slow * 6 : 3) : +v; rate = v === "auto" && want > rate ? rate + (want - rate) * Math.min(1, dt * 2.5) : want; let nt = T + dt * rate; if (v === "auto" && !moving) { let s = 1e9; Object.values(fleet).forEach(f => f.units.forEach(a => { const n = a[at(a, T + t0) + 1]; if (n) s = Math.min(s, n.s - t0 - .15); })); if (s > T && nt > s) nt = s + 1e-4; } T = nt > tmax ? 0 : nt; }
   draw(now); requestAnimationFrame(loop);
 }
 const setPlay = p => { play = p; $("pp").textContent = p ? "Pausa" : "Iniciar"; }; $("pp").onclick = () => setPlay(!play); $("tl").oninput = e => { T = +e.target.value; setPlay(false); };
@@ -269,14 +278,17 @@ function tabs() {
 }
 // A button that asks to be pressed twice before it replaces or deletes something
 const sure = (b, ask, then) => { if (b.dataset.sure === "1") { b.dataset.sure = ""; b.textContent = b.dataset.was; then(); return; } b.dataset.was = b.textContent; b.dataset.sure = "1"; b.textContent = ask; setTimeout(() => { if (b.dataset.sure === "1") { b.dataset.sure = ""; b.textContent = b.dataset.was; } }, 4000); };
-// Everything lab.js, editor.js and tools.js need from here
-const app = { $, esc, es, n1, sign, clone, clamp, title, params, changed, describe, sure, show, tabs, machines: MACHINES, get G() { return G; }, set G(g) { G = g; }, get DEF() { return DEF; }, get BASE() { return BASE; }, get N() { return N; }, get R() { return R; }, get P() { return P; }, get jobs() { return jobs; }, get T() { return T; }, get t0() { return t0; }, get PC() { return PC; }, get names() { return names; }, get sel() { return sel; }, get still() { return !scene; }, tone: { ...LAMP, pm: "#00b5c8", block: BROWN }, pick(id) { sel = id; lotKey = ""; if (id != null) follow(id); else lotCard(); } };
-let LAB = { stale() {}, reset() {} }, EDIT = { close() {} }, TOOLS = { changed() {}, openHist() {} }, LIMITS = { changed() {}, tick() {} };
+// The panels are in groups, one on screen at a time
+function group(g) { document.querySelectorAll(".grp").forEach(d => { d.hidden = d.id !== "g-" + g; }); [...$("nav").children].forEach(b => b.setAttribute("aria-pressed", b.dataset.g === g)); $("intro").hidden = g !== "planta"; group.now = g; dispatchEvent(new Event("resize")); }
+$("nav").onclick = e => { const b = e.target.closest("button"); if (!b) return; const stuck = $("nav").getBoundingClientRect().top < 1; group(b.dataset.g); if (b.dataset.g === "planta") { if (stuck) $("intro").scrollIntoView({ block: "start" }); } else if (stuck || $("g-" + b.dataset.g).getBoundingClientRect().top > innerHeight * .5) $("g-" + b.dataset.g).scrollIntoView({ block: "start" }); };
+// Everything the panels need from here
+const app = { $, esc, es, n1, sign, lead, dlead, hrs, unit, get U() { return U; }, get base() { return base; }, crewOf, clone, clamp, title, params, changed, describe, sure, show, tabs, machines: MACHINES, get G() { return G; }, set G(g) { G = g; }, get DEF() { return DEF; }, get BASE() { return BASE; }, get N() { return N; }, get R() { return R; }, get P() { return P; }, get jobs() { return jobs; }, get T() { return T; }, get t0() { return t0; }, get PC() { return PC; }, get names() { return names; }, get sel() { return sel; }, get still() { return !scene; }, tone: { ...LAMP, pm: "#00b5c8", block: BROWN }, pick(id) { sel = id; lotKey = ""; if (id != null) follow(id); else lotCard(); }, group };
+let LAB = { stale() {}, reset() {} }, EDIT = { close() {} }, TOOLS = { changed() {}, openHist() {} }, LIMITS = { changed() {}, tick() {} }, USE = { changed() {} }, ORDER = { changed() {} };
 function start(s) {
-  LAB = labPanel(app); choose(0); EDIT = editor(app); const mine = (s && s.mine) || EDIT.stored(); if (mine && EDIT.valid(mine)) PLANTS.push(mine); TOOLS = tools(app, LAB, EDIT); LIMITS = limits(app, LAB);
-  const ok = s && s.G && PLANTS[s.i || 0]; if (ok && s.sp) $("sp").value = s.sp; setPlay(play); show(ok ? s.i || 0 : 0, ok ? s : null); tabs();
+  LAB = labPanel(app); choose(0); EDIT = editor(app); const mine = (s && s.mine) || EDIT.stored(); if (mine && EDIT.valid(mine)) PLANTS.push(mine); TOOLS = tools(app, LAB, EDIT); LIMITS = limits(app, LAB); USE = usage(app); ORDER = orderPanel(app, LAB, TOOLS);
+  const ok = s && s.G && PLANTS[s.i || 0]; if (ok && s.sp) $("sp").value = s.sp; setPlay(play); show(ok ? s.i || 0 : 0, ok ? s : null); tabs(); group(s && $("g-" + s.g) ? s.g : "planta");
   try { init(); build(); units3d(); $("msg").remove(); requestAnimationFrame(loop); } catch (e) { console.error(e); scene = null; $("msg").textContent = "Este navegador no ha podido abrir la vista 3D (WebGL). Los indicadores y los cambios de abajo siguen funcionando."; }
 }
-self.claude?.hot?.snapshot?.(() => ({ i: N, G, T, sp: $("sp").value, mine: PLANTS.find(p => p.mine) || null })); self.claude?.hot?.ready ? self.claude.hot.ready(start) : start(self.claude?.hot?.data);   // only when shown as a Claude artifact; offline it just starts
+self.claude?.hot?.snapshot?.(() => ({ i: N, G, T, g: group.now, sp: $("sp").value, mine: PLANTS.find(p => p.mine) || null })); self.claude?.hot?.ready ? self.claude.hot.ready(start) : start(self.claude?.hot?.data);   // only when shown as a Claude artifact; offline it just starts
 self.__sim = { get s() { return { jobs, fleet, R, P, G, T, N, shown }; }, set T(v) { T = v; }, follow, run, setPlay, show, units: allUnits };
 }

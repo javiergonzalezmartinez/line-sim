@@ -20,9 +20,13 @@ const realProcess=s=>s.kind==="process"&&s.capacity==null,meanHours=(P,s,p)=>s.h
 // FME-022: one yield draw from Beta(mean, cv); true when it is below the threshold of the stage
 function yieldLow(rng,s){if(!s.yield_min||!s.yield_mean)return false;const m=s.yield_mean,cv=Math.max(s.yield_cv==null?0.02:s.yield_cv,1e-6),k=m*(1-m)/((cv*m)**2)-1;if(k<=0)throw new Error("yield_cv too large for this yield_mean");return rng.beta(m*k,(1-m)*k)<s.yield_min}
 // One lot on one unit, from the moment it is seized: maintenance, changeover, material wait, process, breakdowns, repeats. Used by both engines.
-function serve(P,rng,s,u,product,seized,credit,stat,inWin){const seg=[];let c=seized;const cv=s.cv==null?0.1:s.cv,mean=meanHours(P,s,product);
+// With people, the work waits while there are not enough of them on shift, and goes on where it was
+function crewChange(c,need,t,there){const end=t+336;while(t<end){if((crewSize(c,t)>=need-1e-9)===there)return t;t=nextShift(c,t)}return Infinity}
+function serve(P,rng,s,u,product,seized,credit,stat,inWin){const seg=[],team=s.crew?P.crews[s.crew]:null,need=s.crew_n==null?1:s.crew_n;let c=seized;const cv=s.cv==null?0.1:s.cv,mean=meanHours(P,s,product);
   const put=(kind,d)=>{if(d>0){seg.push([kind,c,c+d]);if(kind!=="short")credit(kind,c,c+d);c+=d}};
-  const add=(kind,d)=>{if(s.stop&&d>0&&c<=s.stop[0]&&s.stop[0]<c+d){const a=s.stop[0]-c;put(kind,a);put("repair",s.stop[1]);d-=a}put(kind,d)};      // a one-off stop of the resource falls inside
+  const add=(kind,d)=>{if(team){let stop=s.stop;while(d>1e-9){c=crewChange(team,need,c,true);const cut=stop&&c<=stop[0]&&stop[0]<c+d?stop[0]:Infinity,b=Math.min(c+d,crewChange(team,need,c,false),cut);
+      if(b>c){seg.push([kind,c,b]);if(kind!=="short")credit(kind,c,b);d-=b-c;c=b}if(b===cut){put("repair",stop[1]);stop=null}}return}
+    if(s.stop&&d>0&&c<=s.stop[0]&&s.stop[0]<c+d){const a=s.stop[0]-c;put(kind,a);put("repair",s.stop[1]);d-=a}put(kind,d)};      // a one-off stop of the resource falls inside
   if(s.pm_every_h&&(u.sincePm||0)>=s.pm_every_h){add("pm",s.pm_hours||0);u.sincePm=0}
   if(u.last!==null&&u.last!==product&&(s.changeover||0)>0)add("setup",s.changeover);
   u.last=product;if(s.shortage_p&&rng.u()<s.shortage_p)add("short",rng.gamma(s.shortage_hours||0,0.5));
@@ -68,10 +72,11 @@ function simulate(P){check(P);resolveMoves(P);P.stages.forEach(s=>{if(s.shortage
 // ---- when lots enter, and people (same rules and same names as in model.py) ----------
 const releaseCalendar=P=>({window:P.release.window||null,workdays:P.release.workdays==null?7:P.release.workdays,breaks:P.release.breaks||[]});
 function openUntil(t,s){if(!s.window&&s.workdays>=7&&!s.breaks.length)return Infinity;const day=Math.floor(t/24),h=t-day*24;return day*24+Math.min(s.window?s.window[1]:24,...s.breaks.filter(x=>x[0]>h).map(x=>x[0]))}
+// hours when lots enter from t on, one every release_every open hours: call the result for the next one
+function rhythm(P,t=0){const cal=P.release?releaseCalendar(P):null;let first=true;if(cal)t=nextOpen(t,cal);
+  return()=>{if(first){first=false;return t}if(!cal)return t+=P.release_every;let left=P.release_every;for(;;){const end=openUntil(t,cal);if(t+left<end)return t+=left;left-=end-t;t=nextOpen(end,cal)}}}
 function releases(P){if(P.arrivals)return P.arrivals.map((a,i)=>[a[0],a[1],a[2]==null?null:a[2],i]).sort((a,b)=>a[0]-b[0]||a[3]-b[3]);
-  const out=[],n=P.products.length,cal=P.release?releaseCalendar(P):null;let t=0;if(cal)t=nextOpen(t,cal);
-  while(t<P.horizon){out.push([t,P.products[out.length%n],null]);if(!cal){t+=P.release_every;continue}
-    let left=P.release_every;for(;;){const end=openUntil(t,cal);if(t+left<end){t+=left;break}left-=end-t;t=nextOpen(end,cal)}}return out}
+  const out=[],n=P.products.length,next=rhythm(P);for(let t=next();t<P.horizon;t=next())out.push([t,P.products[out.length%n],null]);return out}
 function releaseRate(P){if(P.arrivals){const ts=P.arrivals.map(a=>a[0]);return ts.length/Math.max(ts.reduce((a,b)=>Math.max(a,b))-ts.reduce((a,b)=>Math.min(a,b)),1)}
   let share=1;if(P.release){const c=releaseCalendar(P),[a,b]=c.window||[0,24];share=Math.max(1e-9,b-a-c.breaks.reduce((n,[x,y])=>n+Math.max(0,Math.min(b,y)-Math.max(a,x)),0))/24*c.workdays/7}return share/P.release_every}
 const wday=d=>((d%7)+7)%7,crewDays=c=>c.workdays==null?7:c.workdays;
@@ -140,7 +145,7 @@ function simulateDES(P){
       const u=idle[j],i=queue[k].splice(choose(k,u,now),1)[0][1],b=batches[i],rec=cur[i],wait=now-rec[1];
       const v=serve(P,rng,s,u,b.p,now,(kind,x,y)=>credit(kind,k,x,y),st[k],inWin);
       rec[2]=v.start;rec[3]=rec[4]=v.end;rec[5]=us.indexOf(u);rec[6]=now;rec[7]=v.seg;if(rec[1]>=w0&&rec[1]<w1){st[k].wait+=wait;st[k].n++}
-      u.state="busy";if(s.crew){const c=s.crew_n==null?1:s.crew_n;atWork[s.crew]+=c;used[s.crew]+=c*Math.max(0,Math.min(v.end,w1)-Math.max(now,w0))}push(v.end,"done",i,k,u);releaseBlocked(k,now);return true}}
+      u.state="busy";if(s.crew){const c=s.crew_n==null?1:s.crew_n;atWork[s.crew]+=c;for(const [,x,y] of v.seg)used[s.crew]+=c*Math.max(0,Math.min(y,w1)-Math.max(x,w0))}push(v.end,"done",i,k,u);releaseBlocked(k,now);return true}}
   function releaseBlocked(k,now){while(blocked[k].length&&hasRoom(k,now)){const[since,i,u,frm]=blocked[k].shift();
       if(u){credit("blocked",frm,since,now);u.state="idle";u.free_at=now}cur[i][4]=now;enter(i,k,now);if(u)dispatch(keys[frm],now)}}
   function advance(i,k,u,now){const b=batches[i];
@@ -208,11 +213,13 @@ function nominalLoads(P){const out={},many=new Set(P.products).size>1,rate=relea
     const v={process:P.products.reduce((a,p)=>a+meanHours(P,s,p),0)/P.products.length/cap,setup:(many?s.changeover||0:0)/cap,repair:(s.breakdown_p||0)*(s.repair||0)/cap};
     for(const k in v){o[k]+=v[k];o.total+=v[k]}
     if(s.crew){const c=people[s.crew]||(people[s.crew]={process:0,setup:0,repair:0,total:0}),f=cap*rate/(crewHours(P.crews[s.crew],0,168)/168)*(s.crew_n==null?1:s.crew_n)/1;for(const k in v){c[k]+=v[k]*f;c.total+=v[k]*f}}});return Object.assign(out,people)}
+// 1, or how much of its people a stage takes for each unit of its own load, when that is more: benches to spare can still keep the people busy
+function peopleShare(P,s){if(!s.crew)return 1;const w=s.window||[0,24];return Math.max(1,(s.servers||1)*(w[1]-w[0])/24*(s.workdays==null?7:s.workdays)/7*(s.crew_n==null?1:s.crew_n)/(crewHours(P.crews[s.crew],0,168)/168))}
 function levers(P){const copy=()=>JSON.parse(JSON.stringify(P)),L=nominalLoads(copy()),out=[],S=P.stages;
   const add=(kind,at,label,change)=>{const q=copy();change(q);out.push({kind,at,label,plant:q})},of=(q,name)=>q.stages.filter(s=>(s.pool||s.name)===name);
   for(const name in P.crews||{})if(L[name]&&L[name].total>=0.5)add("add",name,`One more person in every shift: ${name}`,q=>q.crews[name].shifts.forEach(x=>{x[2]++}));
   for(const name in L)if(L[name].total>=0.5&&!(P.crews||{})[name]){const s0=of(P,name)[0],n=(s0.capacity!=null?s0.capacity:s0.servers||1)+1;add("add",name,`One more: ${name} (${n-1} to ${n})`,q=>of(q,name).forEach(s=>{if(s.capacity!=null)s.capacity=n;else s.servers=n}))}
-  S.forEach((s,k)=>{const l=L[s.name];if(l&&l.setup>=0.05)add("setup",s.name,"Half the changeover time: "+s.name,q=>{q.stages[k].changeover/=2});if(l&&l.repair>=0.02)add("repair",s.name,"Half the breakdowns: "+s.name,q=>{q.stages[k].breakdown_p/=2})});
+  S.forEach((s,k)=>{const l=L[s.name],f=l?peopleShare(P,s):0;if(l&&l.setup*f>=0.05)add("setup",s.name,"Half the changeover time: "+s.name,q=>{q.stages[k].changeover/=2});if(l&&l.repair*f>=0.02)add("repair",s.name,"Half the breakdowns: "+s.name,q=>{q.stages[k].breakdown_p/=2})});
   const shut=S.filter(s=>s.window||(s.workdays!=null&&s.workdays<7)).map(s=>s.name);
   if(shut.length)add("hours24","","Open day and night: "+shut.join(", "),q=>q.stages.forEach(s=>{if(shut.includes(s.name)){delete s.window;s.workdays=7}}));
   if((P.dispatch||"fifo")==="fifo"&&new Set(P.products).size>1&&S.some(s=>s.changeover>0))add("rule","","Queues: same product first",q=>{q.dispatch="same_product_first"});
@@ -223,15 +230,24 @@ function levers(P){const copy=()=>JSON.parse(JSON.stringify(P)),L=nominalLoads(c
 function leadSplit(P,R){const out={n:0,total:0,parts:{work:0,queue:0,wait:0,move:0,block:0},stages:{}};
   const add=(k,part,h)=>{out.parts[part]+=h;const key=k+"|"+part;out.stages[key]=(out.stages[key]||0)+h};
   for(const b of R.batches){if(b.d==null||b.d<P.warmup||!b.t.length)continue;out.n++;out.total+=b.t[b.t.length-1][4]-b.t[0][1];
-    for(const [k,arrive,start,end,leave] of b.t){const s=P.stages[k],rack=s.capacity!=null;
-      if(s.kind==="process"||rack){add(k,rack?"wait":"work",end-start);add(k,"queue",start-arrive)}else add(k,s.kind==="move"||s.kind==="wave"?"move":"wait",end-arrive);
+    for(const [k,arrive,start,end,leave,,,seg] of b.t){const s=P.stages[k],rack=s.capacity!=null,off=s.crew?Math.max(0,end-start-seg.reduce((a,[,x,y])=>a+(x>=start?y-x:0),0)):0;      // nobody on shift: it counts as waiting for the opening
+      if(s.kind==="process"||rack){add(k,rack?"wait":"work",end-start-off);add(k,"queue",start-arrive+off)}else add(k,s.kind==="move"||s.kind==="wave"?"move":"wait",end-arrive);
       add(k,"block",leave-end)}}
   return out}
+// ---- OEE of each machine in the window (same definitions as plantsim/oee.py): hours by state, lots and rejects ----------
+function oee(P,R){const lo=P.horizon-R.window,out={};P.stages.forEach((s,k)=>{if(s.kind==="process"&&s.capacity==null){const x=R.stats[k];out[k]={planned:(s.servers||1)*R.window,busy:x.busy,setup:x.setup,repair:x.repair,pm:x.pm,n:0,rejected:0}}});
+  for(const b of R.batches){let last=null;for(const [k,,,end] of b.t)if(out[k]){last=k;if(end>=lo&&end<=P.horizon)out[k].n++}if(b.rej&&last!=null&&b.d!=null&&b.d>=lo&&b.d<=P.horizon)out[last].rejected++}
+  for(const k in out){const o=out[k],load=o.busy+o.setup+o.repair;o.loading=load/o.planned;o.A=load?o.busy/load:0;o.P=o.busy?P.stages[k].hours*o.n/o.busy:0;o.Q=o.n?1-o.rejected/o.n:0;o.OEE=o.A*o.P*o.Q}return out}
+// ---- energy: kW of each state x its hours (same definitions as plantsim/energy.py). cfg is the key `energy` of the plant ----------
+function energy(P,R,cfg){cfg=cfg||{};const rows=[];let total=0;
+  P.stages.forEach((s,k)=>{const machine=s.kind==="process"&&s.capacity==null,x=R.stats[k],kw={...(machine?cfg.default:null),...((cfg.stages||{})[s.name])},cap=(s.servers||(machine?1:0))*R.window;if(!Object.keys(kw).length||!(cap>0))return;
+    const h={process:x.busy,setup:x.setup,repair:x.repair};h.idle=Math.max(0,cap-h.process-h.setup-h.repair);const kwh={};let t=0;for(const n in h)t+=kwh[n]=(kw[n]||0)*h[n];total+=t;rows.push({k,hours:h,kwh,total:t})});
+  const lots=R.batches.filter(b=>b.d!=null&&!b.rej&&b.d>=P.horizon-R.window&&b.d<=P.horizon).length;return{rows,total,lots,perLot:lots?total/lots:null}}
 // ---- lots in the plant at n moments, every `step` hours from `from` ----------
 function wipSeries(R,{from,step,n}){const d=new Array(n+1).fill(0),at=t=>Math.min(n,Math.max(0,Math.ceil((t-from)/step)));
   for(const b of R.batches){d[at(b.r)]++;if(b.d!=null)d[at(b.d)]--}let w=0;return d.slice(0,n).map(x=>w+=x)}
-const extraOf=(P,R,want)=>want==="split"?leadSplit(P,R):want?wipSeries(R,want):null;      // what a background simulation returns besides its averages
+const extraOf=(P,R,want)=>want==="split"?leadSplit(P,R):want==="oee"?oee(P,R):want&&want.done!=null?R.batches.slice(want.done).map(b=>[b.d,b.rej?1:0]):want?wipSeries(R,want):null;      // what a background simulation returns besides its averages
 function slug(x){return x.toLowerCase().replace(/\(.*?\)/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")}
 function mqtt(e,t0){return{topic:"fictitious-plant/"+slug(e.stage)+"/"+slug(e.src),payload:{ts:isoAt(e.t+t0),lot:e.lot,product:e.p,kind:e.kind,msg:e.detail,...(e.doc?{doc:e.doc}:{})}}}
 function mqttLines(ev,t0){return ev.map(e=>{const m=mqtt(e,t0);return JSON.stringify({topic:m.topic,payload:m.payload})}).join("\n")}
-if(typeof module!=="undefined")Object.assign(module.exports,{buildEvents,eventsCsv,lotLabel,clockLabel,pickEvents,mqtt,mqttLines,isoAt,shelfDays,levers,nominalLoads,leadSplit,wipSeries,releases,releaseRate,releaseCalendar,openUntil,crewSize,crewHours});
+if(typeof module!=="undefined")Object.assign(module.exports,{buildEvents,eventsCsv,lotLabel,clockLabel,pickEvents,mqtt,mqttLines,isoAt,shelfDays,levers,nominalLoads,leadSplit,wipSeries,releases,rhythm,oee,energy,releaseRate,releaseCalendar,openUntil,crewSize,crewHours});
