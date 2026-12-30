@@ -29,16 +29,16 @@ svg{background:#fff;border:1px solid #d5dce4;border-radius:6px}
 @media(max-width:700px){#log,#tw_log{display:block;overflow-x:auto}main{padding:8px 12px 24px}}
 .foot{margin-top:18px;overflow-wrap:anywhere;font-size:12px;color:#4a5668}.foot a,.foot span.u{color:#005b96}h2{color:#005b96;font-size:16px;margin:16px 0 6px}
 </style></head><body><header><h1>__TITLE__</h1></header><main>
-<div class="note"><b>Fictitious plant, illustrative numbers.</b> Generic oral-solid-dose process. Simulated, not measured, not validated against any real site. A small browser tool, not a replacement for a full simulation package.</div>
+<div class="note"><b>Fictitious plant, illustrative numbers.</b> __ABOUT__ Simulated, not measured, not validated against any real site. A small browser tool, not a replacement for a full simulation package.</div>
 <div class="cards"><div class="card"><small>Throughput (steady state)</small><b id="k_tp"></b></div>
 <div class="card"><small>Mean lead time</small><b id="k_lt"></b></div><div class="card"><small>Busiest stage</small><b id="k_bn"></b></div>
-<div class="card"><small>Forklift pool busy</small><b id="k_fk"></b></div>
+<div class="card"><small>Vehicles busy</small><b id="k_fk"></b></div>
 <div class="card"><small>Lots rejected (QA)</small><b id="k_rej"></b></div><div class="card"><small>Picks where FEFO differs from FIFO</small><b id="k_fefo"></b></div>
 <div class="card"><small>Blocked resource-hours (finite buffers)</small><b id="k_blk"></b></div><div class="card"><small>Clock</small><b id="clock"></b></div><div class="card"><small>Lots/batches finished</small><b id="fin"></b></div><div class="card"><small>In the plant now</small><b id="wip"></b></div></div>
 <div class="bar"><button id="pp">Pause</button><label>Speed <select id="sp"><option value="0.5">0.5 h/s (watch trips)</option><option value="2">2 h/s</option><option value="6">6 h/s</option><option value="12" selected>12 h/s</option><option value="24">1 day/s</option><option value="72">3 days/s</option></select></label>
 <input id="sl" type="range" min="0" max="100" step="1" value="0"></div>
 <div class="grid"><div><svg id="v" viewBox="0 0 1060 __SH__" width="100%"></svg>
-<div class="lg">Product:__LEG__ <span style="background:#c98a00"></span>waiting <span style="background:#00857c"></span>working or moving &nbsp; <b>&#9632;</b> forklift carrying a lot</div></div>
+<div class="lg">Product:__LEG__ <span style="background:#c98a00"></span>waiting <span style="background:#00857c"></span>working or moving &nbsp; <b>&#9632;</b> vehicle carrying a lot</div></div>
 <div class="panel" id="panel"><h3>Parameters (re-run live)</h3></div></div>
 <h2>Signals and transactions (simulated)</h2>
 <div class="bar" id="evbar"></div>
@@ -52,7 +52,7 @@ svg{background:#fff;border:1px solid #d5dce4;border-radius:6px}
 <span class="u">learning.sap.com/courses/inventory-management-and-physical-inventory-in-sap-s-4hana/performing-transfer-postings</span> (checked 1 Oct 2026). Document numbers are simulated sequence numbers. No SAP field names or transaction codes are used. Serial shipping container code is a GS1 concept.</div></main><script>
 __ENGINE__
 const BASE=__CONFIG__;
-const NS="http://www.w3.org/2000/svg",COL={A:"#005b96",B:"#7a3fb0",C:"#d1495b"};
+const NS="http://www.w3.org/2000/svg",COL=__COLORS__;
 function el(p,n,a,t){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t)e.textContent=t;p.appendChild(e);return e}
 const v=document.getElementById("v"),L=BASE.layout,li={};L.forEach((l,i)=>li[l.id]=i);
 let P,R,dots=[],T=0,play=true,t0=0,tmax=1,stLoc,mvFrom,mvTo;
@@ -70,10 +70,10 @@ const panel=document.getElementById("panel");
 function num(label,get,set,step,min,max){const lb=document.createElement("label");lb.textContent=label;const i=document.createElement("input");i.type="number";i.value=get();i.step=step;i.min=min;i.max=max;i.oninput=()=>{const x=parseFloat(i.value);if(!isNaN(x)){set(x);schedule()}};lb.appendChild(i);panel.appendChild(lb)}
 function h3(t){const h=document.createElement("h3");h.textContent=t;panel.appendChild(h)}
 h3("Demand");num("Release a lot every (h)",()=>G.release_every,x=>G.release_every=Math.max(1,x),1,1,200);num("Random seed",()=>G.seed,x=>G.seed=x,1,1,9999);
-h3("Resources (servers)");const SV={};BASE.stages.forEach(s=>{if(s.kind==="process"||(s.pool&&!SV[s.pool])){const key=s.pool||s.name;SV[key]=(s.pool&&+H.fk)||s.servers||1;num(s.pool?s.pool+" (forklifts)":s.name,()=>SV[key],x=>SV[key]=Math.max(1,Math.round(x)),1,1,12)}});
-h3("Multipliers");num("Forklift speed (km/h)",()=>G.speed,x=>G.speed=Math.max(0.2,x),1,0.2,25);num("Handling per leg (min)",()=>G.handling,x=>G.handling=Math.max(0,x),1,0,120);num("Breakdown chance x",()=>G.brk_mult,x=>G.brk_mult=Math.max(0,x),0.5,0,10);num("Changeover time x",()=>G.changeover_mult,x=>G.changeover_mult=Math.max(0,x),0.5,0,5);
-const rl=document.createElement("label");rl.textContent="Raw-material pick rule";const rsel=document.createElement("select");["FEFO","FIFO"].forEach(x=>{const o=document.createElement("option");o.textContent=x;rsel.appendChild(o)});rsel.value=G.rule;rsel.onchange=()=>{G.rule=rsel.value;schedule()};rl.appendChild(rsel);panel.appendChild(rl);
-const lb=document.createElement("label");lb.textContent="QC/QA open 24/7";const cb=document.createElement("input");cb.type="checkbox";cb.onchange=()=>{G.labs247=cb.checked;schedule()};lb.appendChild(cb);panel.appendChild(lb);
+h3("Resources (servers)");const SV={};BASE.stages.forEach(s=>{if(s.kind==="process"||(s.pool&&!SV[s.pool])){const key=s.pool||s.name;SV[key]=(s.pool&&+H.fk)||s.servers||1;num(s.pool?s.pool+" (vehicles)":s.name,()=>SV[key],x=>SV[key]=Math.max(1,Math.round(x)),1,1,12)}});
+h3("Multipliers");if(BASE.m_per_px>0)num("Vehicle speed (km/h)",()=>G.speed,x=>G.speed=Math.max(0.2,x),1,0.2,25);if(BASE.m_per_px>0)num("Handling per leg (min)",()=>G.handling,x=>G.handling=Math.max(0,x),1,0,120);num("Breakdown chance x",()=>G.brk_mult,x=>G.brk_mult=Math.max(0,x),0.5,0,10);num("Changeover time x",()=>G.changeover_mult,x=>G.changeover_mult=Math.max(0,x),0.5,0,5);
+const rl=document.createElement("label");rl.textContent="Stock pick rule";const rsel=document.createElement("select");["FEFO","FIFO"].forEach(x=>{const o=document.createElement("option");o.textContent=x;rsel.appendChild(o)});rsel.value=G.rule;rsel.onchange=()=>{G.rule=rsel.value;schedule()};rl.appendChild(rsel);panel.appendChild(rl);
+const lb=document.createElement("label");lb.textContent="Open day and night (stages with a calendar)";const cb=document.createElement("input");cb.type="checkbox";cb.onchange=()=>{G.labs247=cb.checked;schedule()};lb.appendChild(cb);if(BASE.stages.some(s=>s.window||s.workdays<7))panel.appendChild(lb);
 {const l2=document.createElement("label");l2.textContent="Finite buffers (blocking)";const c2=document.createElement("input");c2.type="checkbox";c2.checked=G.buf;c2.onchange=()=>{G.buf=c2.checked;schedule()};l2.appendChild(c2);panel.appendChild(l2)}
 {const l3=document.createElement("label");l3.textContent="Queue rule";const q3=document.createElement("select");
  [["fifo","First come, first served"],["same_product_first","Same product first"]].concat(BASE.hours_factor?[["spt","Shortest time first"]]:[],BASE.due_h!=null?[["edd","Earliest due date"],["cr","Critical ratio"]]:[]).forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;q3.appendChild(o)});
@@ -83,10 +83,10 @@ num("Buffer size change (lots, + or -)",()=>G.bufadd,x=>G.bufadd=Math.round(x),1
 const rs=document.createElement("button");rs.className="sec";rs.textContent="Reset";rs.onclick=()=>location.reload();panel.appendChild(rs);
 function params(){const q=JSON.parse(JSON.stringify(BASE));q.release_every=G.release_every;q.seed=G.seed;
  q.speed_kmh=G.speed;q.handling_min=G.handling;q.dispatch=G.queue;q.conwip=G.conwip>0?G.conwip:null;
- q.stages.forEach(s=>{if(s.kind==="move"){s.servers=SV[s.pool]}else if(s.kind==="process")s.servers=SV[s.name];
+ q.stages.forEach(s=>{if(s.kind==="process")s.servers=SV[s.name];
   if(s.pool)s.servers=SV[s.pool];if(s.breakdown_p)s.breakdown_p=Math.min(1,s.breakdown_p*G.brk_mult);if(s.changeover)s.changeover*=G.changeover_mult;
   if(!G.buf)delete s.buffer;else if(s.buffer!=null)s.buffer=Math.max(0,s.buffer+G.bufadd);
-  if(G.labs247&&s.window&&/QC|QA/.test(s.name)){delete s.window;s.workdays=7}});return q}
+  if(G.labs247){delete s.window;s.workdays=7}});return q}
 let tm=0;function schedule(){clearTimeout(tm);tm=setTimeout(run,150)}
 function run(){P=params();R=simulate(P);t0=P.warmup;tmax=P.horizon-t0;
  stLoc=P.stages.map(s=>s.kind==="move"?null:li[s.loc]);mvFrom=P.stages.map((s,k)=>s.kind==="move"?stLoc[k-1]:null);mvTo=P.stages.map((s,k)=>s.kind==="move"?stLoc[k+1]:null);
@@ -95,14 +95,15 @@ function run(){P=params();R=simulate(P);t0=P.warmup;tmax=P.horizon-t0;
  R.fk=[];for(const name in R.pools){const n=SV[name];R.fk.push({name,els:[...Array(n)].map(()=>el(fkLayer,"rect",{width:14,height:9,rx:2,fill:"#070f26",visibility:"hidden"}))})}
  const sl=document.getElementById("sl");sl.max=Math.round(tmax);if(T>tmax)T=0;
  document.getElementById("k_tp").textContent=R.throughput.toFixed(1)+" batches/week";document.getElementById("k_lt").textContent=R.leadDays.toFixed(1)+" days";
- document.getElementById("k_bn").textContent=R.bottleneck;document.getElementById("k_rej").textContent=R.rejected;document.getElementById("k_blk").textContent=(function(){let a=0,m=0;R.stats.forEach((x,k)=>{a+=x.blocked||0;if(P.stages[k].kind==="move")m+=x.blocked||0});return a.toFixed(0)+" h ("+m.toFixed(0)+" h forklifts)"})();document.getElementById("k_fk").textContent=Object.values(R.pools).map(x=>(100*x).toFixed(0)+"%").join(", ")||"-";
+ document.getElementById("k_bn").textContent=R.bottleneck;document.getElementById("k_rej").textContent=R.rejected;document.getElementById("k_blk").textContent=(function(){let a=0,m=0;R.stats.forEach((x,k)=>{a+=x.blocked||0;if(P.stages[k].kind==="move")m+=x.blocked||0});return a.toFixed(0)+" h ("+m.toFixed(0)+" h vehicles)"})();document.getElementById("k_fk").textContent=Object.values(R.pools).map(x=>(100*x).toFixed(0)+"%").join(", ")||"-";
  drawUtil();drawChart();buildLog();draw()}
 function state(b,T){const t=T+t0;if(t<b.r)return null;for(const[k,a,s,e,lv]of b.t){if(t<a)return null;if(t<s)return[k,"wait"];if(t<e)return[k,"proc",(t-s)/Math.max(e-s,1e-9)];if(lv!=null&&t<lv)return[k,"block"]}return null}
-function draw(){const cnt=L.map(_=>({w:0,p:0,mv:0,b:0})),lim=L.map(_=>null);P.stages.forEach((s,k)=>{if(s.buffer!=null&&s.kind==="process")lim[stLoc[k]]=s.buffer});let fin=0,wip=0;const fu={};for(const n in R.pools)fu[n]=0;
+function draw(){const cnt=L.map(_=>({w:0,p:0,mv:0,b:0})),lim=L.map(_=>null);P.stages.forEach((s,k)=>{if(s.buffer!=null&&s.kind==="process")lim[stLoc[k]]=s.buffer});let fin=0,wip=0;const fu={};for(const n in R.pools)fu[n]=0;const vehicle=s=>s.pool?R.fk.find(z=>z.name===s.pool).els[fu[s.pool]++]:null;   // pipes and conveyors carry lots without a vehicle
+
  R.vis.forEach((b,i)=>{const d=dots[i];const lastE=b.t[b.t.length-1][3];if(T+t0>=lastE){d.setAttribute("visibility","hidden");fin++;return}
   const st=state(b,T);if(!st){d.setAttribute("visibility","hidden");return}wip++;const[k,ph,f]=st,s=P.stages[k];let x,y;
-  if(s.kind==="move"&&ph==="proc"){const p=ctr(L[mvFrom[k]]),q=ctr(L[mvTo[k]]);x=p.x+(q.x-p.x)*f;y=p.y+(q.y-p.y)*f;const e=R.fk.find(z=>z.name===s.pool).els[fu[s.pool]++];if(e){e.setAttribute("x",x-7);e.setAttribute("y",y+7);e.setAttribute("visibility","visible")}cnt[mvFrom[k]].mv++}
-  else if(s.kind==="move"&&ph==="block"){const l=L[mvTo[k]],c=cnt[mvTo[k]],slot=c.b++,cols=Math.max(1,Math.floor((l.w-16)/17));x=l.x+14+(slot%cols)*17;y=l.y+l.h-24-Math.floor(slot/cols)*15;const e=R.fk.find(z=>z.name===s.pool).els[fu[s.pool]++];if(e){e.setAttribute("x",x-7);e.setAttribute("y",y+7);e.setAttribute("visibility","visible")}}
+  if(s.kind==="move"&&ph==="proc"){const p=ctr(L[mvFrom[k]]),q=ctr(L[mvTo[k]]);x=p.x+(q.x-p.x)*f;y=p.y+(q.y-p.y)*f;const e=vehicle(s);if(e){e.setAttribute("x",x-7);e.setAttribute("y",y+7);e.setAttribute("visibility","visible")}cnt[mvFrom[k]].mv++}
+  else if(s.kind==="move"&&ph==="block"){const l=L[mvTo[k]],c=cnt[mvTo[k]],slot=c.b++,cols=Math.max(1,Math.floor((l.w-16)/17));x=l.x+14+(slot%cols)*17;y=l.y+l.h-24-Math.floor(slot/cols)*15;const e=vehicle(s);if(e){e.setAttribute("x",x-7);e.setAttribute("y",y+7);e.setAttribute("visibility","visible")}}
   else{const i2=s.kind==="move"?mvFrom[k]:stLoc[k],l=L[i2],c=cnt[i2],slot=ph==="wait"||ph==="block"?(ph==="wait"?c.w++:c.w+c.b++):c.p++,cols=Math.max(1,Math.floor((l.w-16)/17)),col=slot%cols,row=Math.floor(slot/cols);x=l.x+14+col*17;y=ph==="proc"?l.y+34+row*15:l.y+l.h-24-row*15}
   d.setAttribute("cx",x);d.setAttribute("cy",y);d.setAttribute("visibility","visible");d.setAttribute("stroke",b.rej&&s.kind==="hold"?"#b3261e":ph==="block"?"#b3261e":ph==="wait"?"#c98a00":"#00857c");d.setAttribute("stroke-width",3)});
  R.fk.forEach(p=>p.els.forEach((e,j)=>{if(j>=fu[p.name])e.setAttribute("visibility","hidden")}));
@@ -170,7 +171,7 @@ def engine_source() -> str:
 def to_config(plant: Plant) -> dict:
     d = {"products": plant.products, "release_every": plant.release_every, "horizon": plant.horizon,
          "warmup": plant.warmup, "seed": plant.seed, "dispatch": plant.dispatch, "dispatch_max_wait_h": plant.dispatch_max_wait_h,
-         "conwip": plant.conwip, "due_h": plant.due_h, "hours_factor": plant.hours_factor,
+         "conwip": plant.conwip, "due_h": plant.due_h, "hours_factor": plant.hours_factor, "about": plant.about, "fefo": plant.fefo,
          "m_per_px": plant.m_per_px, "speed_kmh": plant.speed_kmh, "handling_min": plant.handling_min, "layout": plant.layout or _auto_layout(plant), "stages": []}
     for s in plant.stages:
         x = {k: v for k, v in dataclasses.asdict(s).items() if v is not None and k != "rack"}
@@ -193,12 +194,22 @@ def _auto_layout(plant: Plant):
     return locs
 
 
-def render(plant: Plant, res=None, title: str = "Pharma plant simulation (fictitious)") -> str:
+PALETTE = ("#005b96", "#7a3fb0", "#d1495b", "#00857c", "#c98a00", "#5c6b80")
+
+
+def colors(products) -> dict:
+    return {p: PALETTE[i % len(PALETTE)] for i, p in enumerate(dict.fromkeys(products))}
+
+
+def render(plant: Plant, res=None, title: str = "") -> str:
     cfg = to_config(plant)
+    about = plant.about or {}
+    title = title or (about["title"] + " (fictitious plant)" if about.get("title") else "Pharma plant simulation (fictitious)")
+    what = "Generic process; one lot is " + about["lot"] + "." if about.get("lot") else "Generic oral-solid-dose process."
     engine = engine_source()
     height = max(l["y"] + l["h"] for l in cfg["layout"]) + 20
     nrows = len({(s.pool or s.name) for s in plant.stages if s.kind == "process"} | {s.pool for s in plant.stages if s.pool})
-    leg = "".join(f'<span style="background:{c}"></span>{p}' for p, c in zip(plant.products, ["#005b96", "#7a3fb0", "#d1495b"]))
+    leg = "".join(f'<span style="background:{c}"></span>{html.escape(p)}' for p, c in colors(plant.products).items())
     return (PAGE.replace("__TITLE__", html.escape(title)).replace("__ENGINE__", engine)
             .replace("__CONFIG__", json.dumps(cfg).replace("</", "<\\/")).replace("__LEG__", leg)
-            .replace("__SH__", str(height)).replace("__UH__", str(nrows * 28 + 30)))
+            .replace("__COLORS__", json.dumps(colors(plant.products))).replace("__ABOUT__", html.escape(what)).replace("__SH__", str(height)).replace("__UH__", str(nrows * 28 + 30)))

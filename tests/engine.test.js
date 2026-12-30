@@ -1,7 +1,7 @@
 // Cross-check of the JS engine against the Python model. Run: node --test tests/
 const test = require('node:test'), assert = require('node:assert');
 const { spawnSync } = require('node:child_process'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { simulate } = require('../plantsim/engine.js');
+const { simulate, levers, nominalLoads } = require('../plantsim/engine.js');
 const cfg = () => JSON.parse(fs.readFileSync(path.join(__dirname, '../examples/pharma_flow.json'), 'utf8'));
 const tmp = path.join(os.tmpdir(), 'plantsim_ref.json');
 const r = spawnSync('python3', ['-m', 'tests.dump_ref', tmp], { cwd: path.join(__dirname, '..') });
@@ -123,4 +123,13 @@ test('the trace says which unit did what: no overlaps, and the segments add up t
 test('bad settings are refused instead of ignored', () => {
   const mk = o => () => simulate(Object.assign(cfg(), o));
   assert.throws(mk({ dispatch: 'lifo' })); assert.throws(mk({ dispatch: 'edd' })); assert.throws(mk({ conwip: 0 }));
+});
+
+for (const r of ref.plants) test('shipped plant, same as Python: ' + r.name, () => {
+  const j = simulate(JSON.parse(JSON.stringify(r.calm))); r.done.forEach((d, i) => assert.ok(Math.abs(j.batches[i].d - d) < 1e-6, `lot ${i}: ${j.batches[i].d} vs ${d}`));
+  let tp = 0, lt = 0; for (let s = 1; s <= 20; s++) { const p = JSON.parse(JSON.stringify(r.config)); p.seed = s; const x = simulate(p); tp += x.throughput / 20; lt += x.leadDays / 20; }
+  assert.ok(Math.abs(tp / r.tp - 1) < 0.04 && Math.abs(lt / r.lt - 1) < 0.08, `throughput ${tp} vs ${r.tp}, lead time ${lt} vs ${r.lt}`);
+  const copy = () => JSON.parse(JSON.stringify(r.config)), l = nominalLoads(copy());
+  assert.deepStrictEqual(Object.keys(l), Object.keys(r.loads)); for (const k in l) assert.ok(Math.abs(l[k].total - r.loads[k].total) < 1e-9, k);
+  const list = levers(copy()); assert.deepStrictEqual(list.map(x => [x.kind, x.at, x.label]), r.levers); list.forEach(x => simulate(x.plant));
 });

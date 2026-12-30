@@ -14,7 +14,7 @@ function nextWindow(t,s){if(!s.window&&(s.workdays==null||s.workdays>=7))return 
 function nextOpen(t,s){for(let i=0;i<50;i++){t=nextWindow(t,s);let moved=false;for(const [a,b] of (s.breaks||[])){const h=t-Math.floor(t/24)*24;if(a<=h&&h<b){t+=b-h;moved=true}}if(!moved)return t}return t}
 function nextWave(t,w){const day=Math.floor(t/24),ws=[...w].sort((a,b)=>a-b);for(let d=day;d<day+8;d++)for(const x of ws)if(d*24+x>=t)return d*24+x;return t}
 function resolveMoves(P){if(!(P.layout&&P.m_per_px>0))return;const pos={};P.layout.forEach(l=>pos[l.id]=[l.x+l.w/2,l.y+l.h/2]);
-  P.stages.forEach((s,i)=>{if(s.kind==="move"){const a=pos[P.stages[i-1].loc],b=pos[P.stages[i+1].loc],m=(Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]))*P.m_per_px;s.hours=(m/((P.speed_kmh||6)*1000/60)+(P.handling_min==null?6:P.handling_min))/60}})}
+  P.stages.forEach((s,i)=>{if(s.kind==="move"&&s.vehicle!=="pipe"&&s.vehicle!=="conveyor"){const a=pos[P.stages[i-1].loc],b=pos[P.stages[i+1].loc],m=(Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]))*P.m_per_px;s.hours=(m/((P.speed_kmh||6)*1000/60)+(P.handling_min==null?6:P.handling_min))/60}})}
 // Mean time of a lot at a stage: hours_factor scales process stages only, not moves or rack positions (waits with a capacity)
 const realProcess=s=>s.kind==="process"&&s.capacity==null,meanHours=(P,s,p)=>s.hours*(P.hours_factor&&realProcess(s)?P.hours_factor[p]:1);
 // FME-022: one yield draw from Beta(mean, cv); true when it is below the threshold of the stage
@@ -156,11 +156,13 @@ function clockLabel(t){const d=Math.floor(t/24),h=t-d*24,hh=Math.floor(h),mm=Mat
 const BASE_MS=Date.UTC(2026,0,5);                       // fictitious calendar: day 0 = Monday 5 Jan 2026
 const isoAt=h=>new Date(BASE_MS+Math.round(h*3600000)).toISOString().slice(0,19);
 const dayAt=h=>isoAt(h).slice(0,10);
-function shelfDays(id){let x=(id+7)*2246822519>>>0;x^=x>>>15;x=Math.imul(x,3266489917)>>>0;return 60+(x%600)}   // 60 to 659 days, simulated
+function shelfDays(id,lo=60,hi=660){let x=(id+7)*2246822519>>>0;x^=x>>>15;x=Math.imul(x,3266489917)>>>0;return lo+(x%(hi-lo))}   // simulated; 60 to 659 days unless the plant says otherwise
 function matLot(id){return "MAT-"+String(id+1).padStart(4,"0")}
 function pickEvents(P,R,t0,tEnd,rule){
-  const iR=P.stages.findIndex(s=>/QC sampling/.test(s.name)),iD=P.stages.findIndex(s=>s.name==="Dispensing");if(iR<0||iD<0)return{events:[],picks:0,diff:0};
-  const L=[];for(const b of R.batches){if(b.r<t0||b.d==null||b.r>=tEnd)continue;const r=b.t.find(x=>x[0]===iR),d=b.t.find(x=>x[0]===iD);if(!r||!d)continue;L.push({id:b.id,b,rel:r[3],ds:d[2],exp:r[3]+shelfDays(b.id)*24})}
+  // which stock: plant key `fefo`, or the raw materials of the pharma example (released by QC sampling, picked by dispensing)
+  const F=P.fefo||{},iR=P.stages.findIndex(s=>F.release?s.name===F.release:/QC sampling/.test(s.name)),iD=P.stages.findIndex(s=>s.name===(F.pick||"Dispensing"));if(iR<0||iD<0)return{events:[],picks:0,diff:0};
+  const item=F.item||"raw-material lot",[lo,hi]=F.shelf_days||[60,660],stageName=P.stages[iD].name;
+  const L=[];for(const b of R.batches){if(b.r<t0||b.d==null||b.r>=tEnd)continue;const r=b.t.find(x=>x[0]===iR),d=b.t.find(x=>x[0]===iD);if(!r||!d)continue;L.push({id:b.id,b,rel:r[3],ds:d[2],exp:r[3]+shelfDays(b.id,lo,hi)*24})}
   L.sort((a,b)=>a.ds-b.ds||a.id-b.id);const stock=[],added=new Set(),ev=[];let diff=0;
   const byRel=[...L].sort((a,b)=>a.rel-b.rel||a.id-b.id);let ri=0;
   for(const c of L){while(ri<byRel.length&&byRel[ri].rel<=c.ds)stock.push(byRel[ri++]);
@@ -168,11 +170,27 @@ function pickEvents(P,R,t0,tEnd,rule){
     const by=(f)=>stock.reduce((m,x)=>f(x)<f(m)||(f(x)===f(m)&&x.id<m.id)?x:m,stock[0]);
     const fefo=by(x=>x.exp),fifo=by(x=>x.rel),pick=rule==="FIFO"?fifo:fefo;if(fefo.id!==fifo.id)diff++;
     stock.splice(stock.indexOf(pick),1);
-    ev.push({t:c.ds-t0,lot:lotLabel(c.id),p:c.b.p,kind:"WMS",src:"WMS (simulated)",stage:"Dispensing",w:lotWeight(c.id),
-      detail:rule+" pick for "+lotLabel(c.id)+": raw-material lot "+matLot(pick.id)+" (expiry "+dayAt(pick.exp)+")"+(fefo.id!==fifo.id?(rule==="FEFO"?"; FIFO would have taken "+matLot(fifo.id)+" (expiry "+dayAt(fifo.exp)+")":"; FEFO would have taken "+matLot(fefo.id)+" (expiry "+dayAt(fefo.exp)+")"):""),
+    ev.push({t:c.ds-t0,lot:lotLabel(c.id),p:c.b.p,kind:"WMS",src:"WMS (simulated)",stage:stageName,w:lotWeight(c.id),
+      detail:rule+" pick for "+lotLabel(c.id)+": "+item+" "+matLot(pick.id)+" (expiry "+dayAt(pick.exp)+")"+(fefo.id!==fifo.id?(rule==="FEFO"?"; FIFO would have taken "+matLot(fifo.id)+" (expiry "+dayAt(fifo.exp)+")":"; FEFO would have taken "+matLot(fefo.id)+" (expiry "+dayAt(fefo.exp)+")"):""),
       pickExp:pick.exp,pickId:pick.id,stockLeft:stock.length})}
   return{events:ev,picks:ev.length,diff}}
+// ---- what to improve first: the plant with one thing better, for every candidate (same rules as plantsim/levers.py) ----------
+function nominalLoads(P){const out={},many=new Set(P.products).size>1;resolveMoves(P);
+  P.stages.forEach(s=>{const rack=s.kind==="wait"&&s.capacity!=null;if(s.kind!=="process"&&s.kind!=="move"&&!rack)return;
+    const w=s.window||[0,24],cap=(rack?s.capacity:s.servers||1)*P.release_every*(w[1]-w[0])/24*(s.workdays==null?7:s.workdays)/7,o=out[s.pool||s.name]||(out[s.pool||s.name]={process:0,setup:0,repair:0,total:0});
+    const v={process:P.products.reduce((a,p)=>a+meanHours(P,s,p),0)/P.products.length/cap,setup:(many?s.changeover||0:0)/cap,repair:(s.breakdown_p||0)*(s.repair||0)/cap};
+    for(const k in v){o[k]+=v[k];o.total+=v[k]}});return out}
+function levers(P){const copy=()=>JSON.parse(JSON.stringify(P)),L=nominalLoads(copy()),out=[],S=P.stages;
+  const add=(kind,at,label,change)=>{const q=copy();change(q);out.push({kind,at,label,plant:q})},of=(q,name)=>q.stages.filter(s=>(s.pool||s.name)===name);
+  for(const name in L)if(L[name].total>=0.5){const s0=of(P,name)[0],n=(s0.capacity!=null?s0.capacity:s0.servers||1)+1;add("add",name,`One more: ${name} (${n-1} to ${n})`,q=>of(q,name).forEach(s=>{if(s.capacity!=null)s.capacity=n;else s.servers=n}))}
+  S.forEach((s,k)=>{const l=L[s.name];if(l&&l.setup>=0.05)add("setup",s.name,"Half the changeover time: "+s.name,q=>{q.stages[k].changeover/=2});if(l&&l.repair>=0.02)add("repair",s.name,"Half the breakdowns: "+s.name,q=>{q.stages[k].breakdown_p/=2})});
+  const shut=S.filter(s=>s.window||(s.workdays!=null&&s.workdays<7)).map(s=>s.name);
+  if(shut.length)add("hours24","","Open day and night: "+shut.join(", "),q=>q.stages.forEach(s=>{if(shut.includes(s.name)){delete s.window;s.workdays=7}}));
+  if((P.dispatch||"fifo")==="fifo"&&new Set(P.products).size>1&&S.some(s=>s.changeover>0))add("rule","","Queues: same product first",q=>{q.dispatch="same_product_first"});
+  if(S.some(s=>s.buffer!=null))add("buffer","","One more place in every limited buffer",q=>q.stages.forEach(s=>{if(s.buffer!=null)s.buffer++}));
+  S.forEach((s,k)=>{if((s.kind==="wait"&&s.capacity==null||s.kind==="hold")&&s.hours*(s.kind==="hold"?(s.p==null?1:s.p):1)>=8)add("wait",s.name,"Half the time: "+s.name,q=>{q.stages[k].hours/=2})});
+  return out}
 function slug(x){return x.toLowerCase().replace(/\(.*?\)/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")}
 function mqtt(e,t0){return{topic:"fictitious-plant/"+slug(e.stage)+"/"+slug(e.src),payload:{ts:isoAt(e.t+t0),lot:e.lot,product:e.p,kind:e.kind,msg:e.detail,...(e.doc?{doc:e.doc}:{})}}}
 function mqttLines(ev,t0){return ev.map(e=>{const m=mqtt(e,t0);return JSON.stringify({topic:m.topic,payload:m.payload})}).join("\n")}
-if(typeof module!=="undefined")Object.assign(module.exports,{buildEvents,eventsCsv,lotLabel,clockLabel,pickEvents,mqtt,mqttLines,isoAt,shelfDays});
+if(typeof module!=="undefined")Object.assign(module.exports,{buildEvents,eventsCsv,lotLabel,clockLabel,pickEvents,mqtt,mqttLines,isoAt,shelfDays,levers,nominalLoads});

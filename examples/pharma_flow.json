@@ -1,5 +1,14 @@
 {
  "note": "FICTITIOUS plant, generic oral solid dose process. Illustrative numbers, not any real site.",
+ "about": {
+  "title": "Pharma: oral solid dose",
+  "lot": "one production batch",
+  "lesson": "The machines are not the problem: batches wait for QC and QA to open. Open them day and night and the lead time falls by a third.",
+  "es": {
+   "title": "Farmacéutica: sólidos orales",
+   "lesson": "Las máquinas no son el problema: los lotes esperan a que abran QC y QA. Con ellos abiertos a todas horas, el plazo baja un tercio."
+  }
+ },
  "products": [
   "A",
   "B",

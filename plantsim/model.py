@@ -1,4 +1,4 @@
-"""Batch-flow simulation of a whole (fictitious) oral-solid-dose plant, warehouse receipt to dispatch.
+"""Batch-flow simulation of a whole (fictitious) plant, from receipt to dispatch: pharma, automotive, food, home care or any other.
 
 Generic public process knowledge only. Time is in hours from Monday 00:00.
 Each batch visits the stages in order. A stage has N parallel resources. A resource can have a
@@ -17,6 +17,9 @@ import heapq
 import random
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
+
+
+VEHICLES = ("forklift", "agv", "pipe", "conveyor")
 
 
 @dataclass
@@ -49,6 +52,9 @@ class Stage:
     shortage_p: float = 0.0         # process stages: chance that the material for a lot is not there when its turn comes (the resource then waits, idle, not counted as working)
     shortage_hours: float = 0.0     # mean wait for the missing material (h)
     events: Optional[list] = None   # signal/transaction templates for the event layer (used by the browser view)
+    vehicle: Optional[str] = None   # kind "move": "forklift" (default), "agv", "pipe" or "conveyor". Pipes and conveyors keep their `hours`; the others take the time from the layout if `m_per_px` is set
+    machine: Optional[str] = None   # drawing only: which machine the 3D view shows (press, weld, silo, mixer, filler...); None = guessed from the name
+    load: Optional[str] = None      # drawing only: what a lot looks like from this stage on (pallet, cases, coil, rack, ibc, tank)
     rack: bool = field(default=False, repr=False)   # set by Plant: a "wait" stage with a `capacity`, simulated as a process stage. Not for configs
 
 
@@ -69,6 +75,8 @@ class Plant:
     sync_streams: bool = False        # one random stream per (lot, stage, purpose) so scenarios share draws (event-driven engine only)
     conwip: Optional[int] = None      # release control: at most this many lots in the plant at once; a new lot is admitted when one finishes (event-driven engine only)
     due_h: object = None              # due date = release + due_h (hours); a number for all products or {product: hours}. Placeholder values only
+    about: Optional[dict] = None      # texts for the pages: title, lot (what one lot is), unit and units_per_lot, and the same in other languages, e.g. {"es": {..., "names": {...}}}
+    fefo: Optional[dict] = None       # stock picking shown in the browser view: {"release": stage, "pick": stage, "shelf_days": [min, max], "item": text}
     dispatch_max_wait_h: Optional[float] = None   # same_product_first: a lot that has waited longer than this goes first (guard against starvation)
 
     def __post_init__(self):
@@ -128,8 +136,12 @@ class Plant:
                     raise ValueError(f"{s.name}: each break must satisfy 0 <= from < to <= 24")
             if s.kind not in ("process", "move", "wait", "wave", "hold"):
                 raise ValueError(f"{s.name}: unknown kind {s.kind}")
+            if s.vehicle is not None and (s.kind != "move" or s.vehicle not in VEHICLES):
+                raise ValueError(f"{s.name}: vehicle must be one of {', '.join(VEHICLES)} and only applies to move stages")
             if s.kind == "wave" and not s.waves:
                 raise ValueError(f"{s.name}: wave stage needs waves")
+        if self.fefo is not None and not {self.fefo.get("release"), self.fefo.get("pick")} <= seen:
+            raise ValueError("fefo needs the names of two stages: release and pick")
         pools = {}
         for s in self.stages:
             if s.pool:
@@ -165,7 +177,7 @@ class Plant:
             return
         pos = {l['id']: (l['x'] + l['w'] / 2, l['y'] + l['h'] / 2) for l in self.layout}
         for i, s in enumerate(self.stages):
-            if s.kind == 'move':
+            if s.kind == 'move' and s.vehicle not in ("pipe", "conveyor"):
                 a, b = pos[self.stages[i - 1].loc], pos[self.stages[i + 1].loc]
                 metres = (abs(a[0] - b[0]) + abs(a[1] - b[1])) * self.m_per_px
                 s.hours = (metres / (self.speed_kmh * 1000 / 60) + self.handling_min) / 60.0

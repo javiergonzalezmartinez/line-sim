@@ -56,6 +56,23 @@ def features():
     return out
 
 
+PLANTS = ("pharma_flow", "pharma_capacity", "pharma_buffers", "automotive", "food", "home_care", "pm_b", "rules")
+
+
+def plants():
+    """The shipped plants without randomness (lot by lot) and as they are (averages), and their list of improvements."""
+    import dataclasses
+    from plantsim.levers import levers, nominal_loads
+    out = []
+    for name in PLANTS:
+        p = load(f"examples/{name}.json")
+        calm = dataclasses.replace(p, stages=[dataclasses.replace(s, cv=0, breakdown_p=0, retest_p=0, shortage_p=0, **({"reject_p": 0} if s.kind == "hold" and s.p == 1 else {"p": 0} if s.kind == "hold" else {})) for s in p.stages])
+        rs = [simulate(dataclasses.replace(p, seed=k)) for k in range(1, 21)]
+        out.append({"name": name, "calm": to_config(calm), "done": [b.done for b in simulate(calm).batches], "config": to_config(p), "tp": sum(r.throughput_per_week for r in rs) / 20,
+                    "lt": sum(r.mean_lead_time_days for r in rs) / 20, "levers": [[x["kind"], x["at"], x["label"]] for x in levers(p)], "loads": nominal_loads(p)})
+    return out
+
+
 def noisy(path, seeds=range(1, 31)):
     """Means of a random config (wear, yield): JS draws other numbers, so only the averages can agree."""
     rs = []
@@ -71,4 +88,4 @@ def noisy(path, seeds=range(1, 31)):
 
 
 if __name__ == "__main__":
-    json.dump({"zero": ref("examples/pharma_flow.json", True), "stat": ref("examples/pharma_flow.json", False, tuple(range(1, 21))), "bufzero": ref("examples/pharma_buffers.json", True), "features": features(), "noisy": noisy("examples/pm_b.json"), "bufstat": ref("examples/pharma_buffers.json", False, tuple(range(1, 21)))}, open(sys.argv[1], "w"))
+    json.dump({"zero": ref("examples/pharma_flow.json", True), "stat": ref("examples/pharma_flow.json", False, tuple(range(1, 21))), "bufzero": ref("examples/pharma_buffers.json", True), "features": features(), "plants": plants(), "noisy": noisy("examples/pm_b.json"), "bufstat": ref("examples/pharma_buffers.json", False, tuple(range(1, 21)))}, open(sys.argv[1], "w"))

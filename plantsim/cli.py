@@ -167,13 +167,12 @@ def _(c, path):
     return render(c.plant, c.result)
 
 
-@page("--view3d", "3D plant with a 2D plan button (page text in Spanish; pharma_flow floor plan only)", PLANT)
+@page("--view3d", "3D plant with a 2D plan button (page text in Spanish)", PLANT,
+      Opt("--view3d-with", None, "more plants to choose from in the same page: config files, comma separated"))
 def _(c, path):
     from .view3d import render
-    try:
-        return render(c.plant)
-    except ValueError as e:
-        raise UserError(str(e)) from None
+    more = [x.strip() for x in (c.args.view3d_with or "").split(",") if x.strip()]
+    return render([c.plant] + [load(x) for x in more])
 
 
 @page("--dashboard", "2D plant plus the digital-twin panel on the same clock", PLANT)
@@ -383,6 +382,15 @@ def _(c, path):
     r = run(c.plant, c.args.max_reps, c.args.precision)
     for m in r["measures"]:
         print(f"  {m['name']:<30} first n {m['first']}  stable from {m['stable']}")
+    return render_html(r)
+
+
+@page("--levers-view", "what to improve first: every single improvement, ranked", MANY)
+def _(c, path):
+    from .levers import render_html, run
+    r = run(c.plant, c.seeds(10))
+    for x in r["rows"][:5]:
+        print(f"  {x['label']:<60} lead time {x['lead']['diff']:+.2f} d{'' if x['lead']['clear'] else ' (not clear)'}  throughput {x['thr']['diff']:+.2f}/week{'' if x['thr']['clear'] else ' (not clear)'}")
     return render_html(r)
 
 
@@ -658,7 +666,7 @@ def _(c, path):
 # ---- run ----------------------------------------------------------------------------------------------------------------
 
 def parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="plantsim", usage="plantsim config.json [--seeds N] [--OUTPUT FILE ...]", description="Simulates a fictitious pharma plant from a JSON config and prints a summary. Each option below writes one file.",
+    ap = argparse.ArgumentParser(prog="plantsim", usage="plantsim config.json [--seeds N] [--OUTPUT FILE ...]", description="Simulates a fictitious plant from a JSON config and prints a summary. Each option below writes one file.",
                                  epilog="Example: python3 -m plantsim examples/pharma_flow.json --view plant.html --kpis kpis.html")
     ap.add_argument("config", help="plant config (JSON), for example examples/pharma_flow.json")
     ap.add_argument("--seeds", type=int, metavar="N", help="replications for the experiments and failure modes (default: 5 to 20, set by each one)")
