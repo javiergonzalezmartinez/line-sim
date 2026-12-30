@@ -1,6 +1,7 @@
 import re, unittest
 from plantsim.cli import load
 from plantsim.model import simulate
+from plantsim.view import to_config
 from plantsim.view3d import config, render
 
 
@@ -22,7 +23,8 @@ class View3dTests(unittest.TestCase):
 
     def test_capacity_stage_keeps_its_kind_after_a_run(self):
         p = load("examples/pharma_capacity.json"); simulate(p)
-        self.assertEqual({s["kind"] for s in config(p)["stages"] if s.get("capacity") is not None}, {"wait"})
+        for f in (config, to_config):
+            self.assertEqual({s["kind"] for s in config(p)["stages"] if s.get("capacity") is not None}, {"wait"})
 
     def test_other_layouts_are_refused(self):
         with self.assertRaises(ValueError):

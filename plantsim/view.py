@@ -160,6 +160,8 @@ def to_config(plant: Plant) -> dict:
          "warmup": plant.warmup, "seed": plant.seed, "m_per_px": plant.m_per_px, "speed_kmh": plant.speed_kmh, "handling_min": plant.handling_min, "layout": plant.layout or _auto_layout(plant), "stages": []}
     for s in plant.stages:
         x = {k: v for k, v in dataclasses.asdict(s).items() if v is not None}
+        if s.capacity is not None:
+            x["kind"] = "wait"  # model.simulate turns these into "process" in place; engine.js expects the original kind
         if not plant.layout and s.kind != "move":
             x["loc"] = s.name
         d["stages"].append(x)

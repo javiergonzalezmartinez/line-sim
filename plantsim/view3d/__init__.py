@@ -22,8 +22,6 @@ def config(plant: Plant) -> dict:
         raise ValueError("the 3D view needs the layout and stages of examples/pharma_flow.json; use --view for other plants")
     cfg["bufOn"] = any(s.get("buffer") is not None for s in cfg["stages"])
     for s in cfg["stages"]:
-        if s.get("capacity") is not None:
-            s["kind"] = "wait"  # model.simulate turns these into "process" in place; engine.js expects the original kind
         if s.get("buffer") is not None:
             s["bufferOpt"] = s.pop("buffer")
     return cfg
