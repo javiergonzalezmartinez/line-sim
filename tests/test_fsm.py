@@ -1,6 +1,6 @@
 import unittest
-from plantsim.fsm import Machine, IllegalTransition, Spec, spec, state_hash
-from tests.test_events import EV, RES, PLANT
+from plantsim.fsm import Machine, IllegalTransition, spec, state_hash
+from tests.test_events import EV, RES
 
 
 class FsmTests(unittest.TestCase):

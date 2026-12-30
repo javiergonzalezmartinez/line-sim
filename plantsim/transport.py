@@ -122,7 +122,6 @@ def transport_kpis(evs: List[dict], cfg: Optional[Dict] = None, horizon_h: Optio
 
 
 def render_html(plant, result, cfg: Optional[Dict] = None, title: str = "Forklift / AGV fleet (synthetic)") -> str:
-    import html
     from .kpis import hours
     cfg = {k: v for k, v in (cfg or {}).items() if not k.startswith("_")}
     fs = cfg.get("fleet_size") or 1

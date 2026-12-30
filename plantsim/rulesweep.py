@@ -16,7 +16,6 @@ Not modelled: setup-aware variants, dynamic due-date setting, release control, r
 from __future__ import annotations
 
 import dataclasses
-import html as H
 from typing import List
 
 from .whatif import mean_ci, replicate

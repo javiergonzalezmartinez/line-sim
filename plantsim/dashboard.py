@@ -8,7 +8,6 @@ but this panel does not: the page says so. Own code, no network. Synthetic."""
 from __future__ import annotations
 
 import json
-from bisect import bisect_right
 
 from .events import events
 from .handling import handling

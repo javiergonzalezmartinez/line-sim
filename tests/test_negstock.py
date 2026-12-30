@@ -1,4 +1,4 @@
-import json, unittest
+import unittest
 from plantsim.negstock import _run, sweep, render_html
 from plantsim.cli import load
 

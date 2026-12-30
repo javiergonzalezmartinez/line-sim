@@ -47,7 +47,7 @@ def sweep(plant, tols: List[float], A: float, tau: float, sigma: float, dt: floa
     per_day = sum(lots) / len(lots)
     out = []
     for tol in tols:
-        tm, er, bad, cnt = [], [], [], 0
+        tm, er, bad = [], [], []
         for i in range(n):
             rg = random.Random(plant.seed * 31337 + i + int(tol * 1000))
             t_l, e_l, b_l = [], [], 0

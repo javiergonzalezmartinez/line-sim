@@ -1,4 +1,4 @@
-import math, unittest
+import unittest
 from collections import defaultdict
 from plantsim.handling import handling, handling_kpis
 from plantsim.events import validate

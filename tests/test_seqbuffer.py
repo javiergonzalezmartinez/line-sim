@@ -1,4 +1,4 @@
-import random, unittest
+import unittest
 from plantsim.seqbuffer import run_stream, sweep, render_html
 from plantsim.cli import load
 

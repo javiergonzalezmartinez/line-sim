@@ -145,7 +145,7 @@ class TBuffers(unittest.TestCase):
         self.assertGreater(r.stats[1].max_queue, 50)
 
     def test_event_engine_equals_fifo_engine_when_nothing_blocks(self):
-        import json, os
+        import os
         from plantsim.model import simulate_des, simulate_fifo
         from plantsim.cli import load
         path = os.path.join(os.path.dirname(__file__), "..", "examples", "pharma_flow.json")

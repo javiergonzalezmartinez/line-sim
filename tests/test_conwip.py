@@ -1,6 +1,6 @@
 import dataclasses, unittest
 from plantsim.cli import load
-from plantsim.model import simulate, Plant
+from plantsim.model import simulate
 
 
 def _p():

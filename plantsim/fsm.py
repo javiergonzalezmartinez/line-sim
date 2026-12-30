@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from typing import Dict, List, Optional, Tuple
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SPEC = os.path.join(HERE, "..", "spec", "state_machines.json")
+from .paths import data
+
+SPEC = data("spec", "state_machines.json")
 
 
 class IllegalTransition(Exception):

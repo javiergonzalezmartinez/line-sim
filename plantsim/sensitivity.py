@@ -14,10 +14,9 @@ Not modelled: varying several inputs together, parameter ranges from real data, 
 from __future__ import annotations
 
 import dataclasses
-from typing import Dict, List
+from typing import Dict
 
-from .model import Stage
-from .whatif import mean_ci, metrics, replicate
+from .whatif import mean_ci, replicate
 
 KEYS = [("Throughput (batches/week)", "thr", "{:.2f}"), ("Mean lead time (days)", "lt", "{:.2f}")]
 STAGE_PARAMS = ("hours", "changeover", "breakdown_p", "repair")

@@ -11,7 +11,6 @@ Not modelled: that the lot is actually wrong or held (at risk only), a grace per
 from __future__ import annotations
 
 import dataclasses
-import html as H
 import random
 from typing import List
 

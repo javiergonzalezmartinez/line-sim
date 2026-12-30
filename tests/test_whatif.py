@@ -1,7 +1,7 @@
 import os, sys, tempfile, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from plantsim.cli import load, main
-from plantsim.whatif import compare, t_quantile, mean_ci, render_html
+from plantsim.whatif import compare, t_quantile, mean_ci
 
 A = os.path.join(os.path.dirname(__file__), "..", "examples", "whatif_a.json")
 B = os.path.join(os.path.dirname(__file__), "..", "examples", "whatif_b.json")

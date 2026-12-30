@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 import html as H
-from typing import Dict, List
+from typing import Dict
 
 from .model import simulate
 
