@@ -71,7 +71,7 @@ function tools(app, LAB, EDIT) {
   const COST = { add: 3, hours24: 3, setup: 2, repair: 2, wait: 2, rule: 1 }, price = l => (l.kind === "add" && app.crewOf(l.at) ? 4 : COST[l.kind]); let picks = [], tries = [], hints = 0, game = 0;
   function reto() {
     const c = app.BASE.about?.challenge; game++; tries = []; hints = 0; picks = []; $("reto").hidden = !c; if (!c) return; const was = clone(app.DEF);
-    picks = levers(app.params(was)).filter(l => l.kind in COST && (l.kind !== "add" || l.at in was.sv)); $("rGoal").textContent = `Consigue que un lote cruce la planta en ${num(c.days)} días o menos. Tienes ${c.points} puntos para gastar.`;
+    picks = levers(app.params(was)).filter(l => l.kind in COST && (l.kind !== "add" || l.at in was.sv)); $("rGoal").textContent = `Consigue que un lote cruce la planta en ${String(c.days).replace(".", ",")} días o menos. Tienes ${c.points} puntos para gastar.`;
     $("rList").innerHTML = picks.map((l, i) => `<label class="ck"><input id="r${i}" type="checkbox"><span>${esc(LAB.TEXT[l.kind](l))} <b>${price(l)} ${price(l) === 1 ? "punto" : "puntos"}</b></span></label>`).join(""); $("rOut").innerHTML = ""; say("rMsg", ""); left();
   }
   const chosen = () => picks.filter((_, i) => $("r" + i).checked), spent = () => chosen().reduce((a, l) => a + price(l), 0);

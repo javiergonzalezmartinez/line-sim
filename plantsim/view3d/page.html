@@ -62,7 +62,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 #lot{background:var(--panel);border-radius:8px;padding:16px}#lot .top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .steps{display:flex;height:26px;margin:12px 0 6px;border-radius:4px;overflow:hidden;background:var(--line)}.steps i{display:block;height:100%}
 .key{font-size:14px;color:var(--soft);display:flex;flex-wrap:wrap;gap:4px 16px}.key i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px}
-#par label{display:grid;grid-template-columns:minmax(0,1fr) auto;font-size:15px}#par label input[type=range]{grid-column:1/-1;height:34px}#par output{font-weight:600;font-variant-numeric:tabular-nums}
+#par{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:2px 36px;align-items:start}#par details{grid-column:1/-1}#par label{display:grid;grid-template-columns:minmax(0,1fr) auto;font-size:15px}#par label input[type=range]{grid-column:1/-1;height:34px}#par output{font-weight:600;font-variant-numeric:tabular-nums}
 #par .sel{gap:6px;margin-top:8px}#par .sel select{grid-column:1/-1;width:100%}#par .ck{grid-template-columns:auto 1fr}
 .bar{display:grid;grid-template-columns:minmax(0,130px) 1fr 44px;gap:10px;align-items:center;font-size:14px;margin-bottom:8px}.bar .steps{height:18px;margin:0}.bar b{font-weight:600;text-align:right}
 #log{list-style:none;margin:0;padding:0;font-size:14px}#log li{display:grid;grid-template-columns:78px 42px minmax(0,1fr);gap:8px;padding:7px 0;border-top:1px solid var(--line)}#log b{font-weight:600}
