@@ -26,7 +26,8 @@ svg{background:#fff;border:1px solid #d5dce4;border-radius:6px}
 .panel h3{margin:6px 0;font-size:13px;color:#005b96}.panel label{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:3px 0}
 .panel input[type=number]{width:62px}
 #log{border-collapse:collapse;width:100%;font:12px ui-monospace,monospace;background:#fff}#log th{background:#070f26;color:#fff;text-align:left;padding:4px 6px}#log td{padding:3px 6px;border-top:1px solid #e3e8ee;vertical-align:top}.chip{color:#fff;border-radius:3px;padding:0 5px;font-size:11px}
-.foot{margin-top:18px;font-size:12px;color:#4a5668}.foot a,.foot span.u{color:#005b96}h2{color:#005b96;font-size:16px;margin:16px 0 6px}
+@media(max-width:700px){#log,#tw_log{display:block;overflow-x:auto}main{padding:8px 12px 24px}}
+.foot{margin-top:18px;overflow-wrap:anywhere;font-size:12px;color:#4a5668}.foot a,.foot span.u{color:#005b96}h2{color:#005b96;font-size:16px;margin:16px 0 6px}
 </style></head><body><header><h1>__TITLE__</h1></header><main>
 <div class="note"><b>Fictitious plant, illustrative numbers.</b> Generic oral-solid-dose process. Simulated, not measured, not validated against any real site. A small browser tool, not a replacement for a full simulation package.</div>
 <div class="cards"><div class="card"><small>Throughput (steady state)</small><b id="k_tp"></b></div>

@@ -349,7 +349,7 @@ def _(c, path):
     r = compare(c.plant, load(c.args.whatif), c.seeds(20))
     for k, v in r["metrics"].items():
         print(f"  {k:<28} A {v['A'][0]:9.3f}  B {v['B'][0]:9.3f}  B-A {v['diff'][0]:+9.3f} [{v['diff'][1]:+.3f}, {v['diff'][2]:+.3f}]  {'clear' if v['clear'] else 'not clear'}")
-    return render_html(r, "main config", "scenario B", "", "", "What-if: " + c.config + " vs " + c.args.whatif)
+    return render_html(r, "main config", "scenario B", "", "", "What-if: " + os.path.basename(c.config) + " vs " + os.path.basename(c.args.whatif))
 
 
 @page("--crn-view", "same seeds or not (common random numbers), with --whatif", MANY)

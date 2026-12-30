@@ -132,7 +132,7 @@ if(typeof module!=="undefined")module.exports={simulate,simulateDES,makeRng,next
 
 // ---- signal / transaction layer: derives PLC, WMS, ERP and QA events from the simulated trace -------------
 // Texts come from the stage "events" in the config. "SAP-style" events use only generic, publicly documented concepts
-// (see README sources); document numbers are simulated sequence numbers, not real SAP documents.
+// (sources in docs/DETAILS.md); document numbers are simulated sequence numbers, not real SAP documents.
 function lotLabel(id){return "LOT-"+String(id+1).padStart(4,"0")}
 function lotWeight(id){let x=(id+1)*2654435761>>>0;x^=x>>>13;x=Math.imul(x,1274126177)>>>0;return 900+(x%2000)/10}   // 900.0 to 1099.9 kg, simulated
 function buildEvents(P,R,t0,tEnd,rule){

@@ -1,66 +1,76 @@
-# line-sim overview (synthetic, private learning project)
+# line-sim overview (synthetic, learning project)
 
 What this is: a discrete-event simulation of a fictitious pharma plant, with analysis pages. All data is invented, parameters the spec leaves TBD stay TBD, the "SAP-style" events are simulated and not a real SAP integration.
 
 ## Run it
 
-    python3 -m unittest discover -s tests          # 62 test files, a minute and a half
-    python3 -m plantsim examples/dashboard_demo.json --dashboard dashboard.html
-    python3 -m plantsim.cli examples/pharma_flow.json --seeds 3 --backup-view backuptest.html
+    python3 -m plantsim.demo demo_out        # every page below, plus demo_out/index.html
 
-The offline demo (M34) writes all pages into `paginas_html/`; `LEEME_ES.txt` explains them in Spanish. Python standard library only, no network, no paid services.
+Python standard library only, no network, no paid services. One page alone: `python3 -m plantsim examples/pharma_flow.json --backup-view backuptest.html --seeds 3`.
 
-## Pages (49 in the index)
+## Pages
 
-- `dashboard.html`: Animated plant dashboard
-- `plant.html`: Layout view
-- `kpis.html`: KPIs from events
-- `handling.html`: Handling-unit state machine
-- `transport.html`: Transport tasks / fleet
-- `quality.html`: Quality status
-- `process.html`: Analog process values
-- `whatif.html`: What-if A vs B (20 seeds)
-- `mqtt.html`: MQTT / OPC UA replay
-- `energy.html`: Energy (placeholder kW)
-- `flow.html`: Flow heat map, Sankey, Gantt
-- `oee.html`: OEE
-- `bottleneck.html`: Bottleneck (active period)
-- `calibrate.html`: Calibration vs synthetic truth
-- `dispatch.html`: Dispatch rule: FIFO vs same-product
-- `guard.html`: Dispatch wait-guard sweep
-- `due.html`: Due dates: FIFO vs earliest-due-date-first
-- `rules.html`: Queue rules: FIFO, EDD, SPT, critical ratio
-- `warmup.html`: Warm-up check (Welch)
-- `reps.html`: How many replications
-- `yield.html`: FME-022 yield threshold sweep
-- `expiry.html`: FME-006 hold-time guard
-- `entry.html`: FME-024 manual entry error
-- `printer.html`: FME-026 label printer downtime
-- `backuptest.html`: FME-030 backup and restore test interval
-- `interlock.html`: FME-021 phase interlock trip (hold or abort)
-- `presence.html`: FME-007 source presence missing (retry or reconcile)
-- `clockskew.html`: FME-015 clock skew (sync interval)
-- `seqbuffer.html`: FME-012 out-of-order messages (sequence buffer)
-- `scalesettle.html`: FME-018 scale unstable (stability criterion)
-- `ganttcap.html`: Finite-capacity Gantt by resource
-- `qualpool.html`: FME-025 task by unqualified person (qualified pool)
-- `authcheck.html`: FME-023 unauthorized operation (authority check)
-- `auditfail.html`: FME-029 audit write failure (fail closed)
-- `dupid.html`: FME-002 duplicate HU identifier
-- `negstock.html`: FME-004 negative available quantity (race)
-- `stockcount.html`: FME-003 stock mismatch (cycle count)
-- `hushscan.html`: FME-001 wrong HU scanned
-- `labelmis.html`: FME-027 wrong label association
-- `caldue.html`: FME-019 calibration overdue
-- `rework.html`: Repeat probability sweep (rework)
-- `calib2.html`: Two-parameter calibration (identifiability)
-- `little.html`: Little's law check
-- `pmsweep.html`: Preventive-maintenance interval sweep
-- `crn.html`: Same seeds or not (common random numbers check)
-- `conwip.html`: CONWIP card sweep
-- `sensitivity.html`: One-at-a-time sensitivity (tornado)
-- `pareto.html`: Pareto of lost hours
-- `pm.html`: Preventive maintenance what-if
+### Plant views
+
+- `dashboard.html`: Animated plant dashboard (`--dashboard`)
+- `plant.html`: Layout view (`--view`)
+- `plant3d.html`: 3D view (in Spanish) (`--view3d`)
+
+### Analysis of one run
+
+- `kpis.html`: KPIs from events (`--kpis`)
+- `handling.html`: Handling-unit state machine (`--handling-view`)
+- `transport.html`: Transport tasks / fleet (`--transport-view`)
+- `quality.html`: Quality status (`--quality-view`)
+- `process.html`: Analog process values (`--process-view`)
+- `mqtt.html`: MQTT / OPC UA replay (`--mqtt-view`)
+- `energy.html`: Energy (placeholder kW) (`--energy`)
+- `flow.html`: Flow heat map, Sankey, Gantt (`--flow-view`)
+- `oee.html`: OEE (`--oee-view`)
+- `bottleneck.html`: Bottleneck (active period) (`--bottleneck-view`)
+- `ganttcap.html`: Finite-capacity Gantt by resource (`--gantt-res-view`)
+- `pareto.html`: Pareto of lost hours (`--pareto-view`)
+
+### Experiments over several seeds
+
+- `whatif.html`: What-if A vs B (20 seeds) (`--whatif-view`)
+- `calibrate.html`: Calibration vs synthetic truth (`--calibrate-view`)
+- `dispatch.html`: Dispatch rule: FIFO vs same-product (`--whatif-view`)
+- `guard.html`: Dispatch wait-guard sweep (`--dispatch-sweep`)
+- `due.html`: Due dates: FIFO vs earliest-due-date-first (`--whatif-view`)
+- `rules.html`: Queue rules: FIFO, EDD, SPT, critical ratio (`--rules-sweep`)
+- `warmup.html`: Warm-up check (Welch) (`--warmup-view`)
+- `reps.html`: How many replications (`--reps-view`)
+- `rework.html`: Repeat probability sweep (rework) (`--rework-view`)
+- `calib2.html`: Two-parameter calibration (identifiability) (`--calib2-view`)
+- `little.html`: Little's law check (`--little-view`)
+- `pmsweep.html`: Preventive-maintenance interval sweep (`--pm-sweep`)
+- `crn.html`: Same seeds or not (common random numbers check) (`--crn-view`)
+- `conwip.html`: CONWIP card sweep (`--conwip-sweep`)
+- `sensitivity.html`: One-at-a-time sensitivity (tornado) (`--sens-view`)
+- `pm.html`: Preventive maintenance what-if (`--whatif-view`)
+
+### Failure modes (FME)
+
+- `yield.html`: FME-022 yield threshold sweep (`--yield-view`)
+- `expiry.html`: FME-006 hold-time guard (`--expiry-view`)
+- `entry.html`: FME-024 manual entry error (`--entry-view`)
+- `printer.html`: FME-026 label printer downtime (`--printer-view`)
+- `backuptest.html`: FME-030 backup and restore test interval (`--backup-view`)
+- `interlock.html`: FME-021 phase interlock trip (hold or abort) (`--interlock-view`)
+- `presence.html`: FME-007 source presence missing (retry or reconcile) (`--presence-view`)
+- `clockskew.html`: FME-015 clock skew (sync interval) (`--clock-view`)
+- `seqbuffer.html`: FME-012 out-of-order messages (sequence buffer) (`--seq-view`)
+- `scalesettle.html`: FME-018 scale unstable (stability criterion) (`--scale-view`)
+- `qualpool.html`: FME-025 task by unqualified person (qualified pool) (`--qual-view`)
+- `authcheck.html`: FME-023 unauthorized operation (authority check) (`--auth-view`)
+- `auditfail.html`: FME-029 audit write failure (fail closed) (`--audit-view`)
+- `dupid.html`: FME-002 duplicate HU identifier (`--dupid-view`)
+- `negstock.html`: FME-004 negative available quantity (race) (`--negstock-view`)
+- `stockcount.html`: FME-003 stock mismatch (cycle count) (`--stock-view`)
+- `hushscan.html`: FME-001 wrong HU scanned (`--scan-view`)
+- `labelmis.html`: FME-027 wrong label association (`--label-view`)
+- `caldue.html`: FME-019 calibration overdue (`--caldue-view`)
 
 Pages named FMEnnn each take one failure mode of the spec (`spec/failures.json`, 30 records) and compare a simulated detection or safe response with a closed form where one exists. Where simulation and formula disagree (for example FME-030 with tests every 90 or 180 days), the page says so.
 
