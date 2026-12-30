@@ -53,7 +53,7 @@ const allUnits = () => [...Object.values(fleet).flatMap(f => f.units), ...jobs.f
 function run() {
   P = params(G); R = simulate(P); assign(); if (!base) base = JSON.stringify(G) === JSON.stringify(DEF) ? R : simulate(params(DEF));
   vis = R.batches.filter(b => b.d > t0 && b.r < P.horizon); EV = buildEvents(P, R, t0, P.horizon, null); waves = [...new Set(vis.filter(b => !b.rej).map(b => b.d))].sort((a, b) => a - b);
-  if (sel != null && !vis.find(b => b.id === sel)) sel = null; kpis(); util(); strip(); if (scene) units3d(); lastLog = -1; lotKey = "";
+  if (sel != null && !vis.find(b => b.id === sel)) sel = null; kpis(); util(); strip(); if (scene) units3d(); lastLog = -1; lotKey = ""; TOOLS.changed();
 }
 function state(b, t) { if (t < b.r || t >= b.d) return null; let r = null; for (const x of b.t) { if (x[1] <= t) r = x; else break; } if (!r) return null; return { r, k: r[0], s: P.stages[r[0]], ph: t < r[2] ? "wait" : t < r[3] ? "proc" : "block" }; }
 const at = (a, t) => { let lo = 0, hi = a.length; while (lo < hi) { const m = lo + hi >> 1; a[m].s0 <= t ? lo = m + 1 : hi = m; } return lo - 1; };
@@ -93,6 +93,13 @@ $("par").oninput = e => {
 };
 $("rst").onclick = () => { G = clone(DEF); changed(); };
 function changed() { form(); LAB.stale(); run(); }
+// What a set of parameters changes from the base case, in words; "" when nothing
+function describe(g) {
+  const out = [], x = v => "×" + String(v).replace(".", ","), half = { setup: "cambio de producto a la mitad en ", repair: "averías a la mitad en ", wait: "la mitad de espera en " };
+  if (g.every !== DEF.every) out.push(`entra un lote cada ${fmt(g.every, "h")}`); for (const k in DEF.sv) if (g.sv[k] !== DEF.sv[k]) out.push(`${es(k)}: ${g.sv[k]}`); for (const k in g.mod) if (g.mod[k] !== 1) { const [kind, at] = k.split("|"); out.push(half[kind] + es(at)); }
+  if (g.brk !== 1) out.push("averías " + x(g.brk)); if (g.chg !== 1) out.push("cambios de producto " + x(g.chg)); if (g.open) out.push("abierto a todas horas"); if (g.rule !== DEF.rule) out.push("colas: " + low((RULES().find(r => r[0] === g.rule) || ["", g.rule])[1])); if (g.cards !== DEF.cards) out.push(g.cards ? `máximo ${g.cards} lotes en planta` : "sin límite de lotes"); if (g.buf !== DEF.buf) out.push(g.buf ? "espacio limitado entre etapas" : "sin límite de espacio"); if (g.buf && g.room) out.push(`${g.room} ${g.room === 1 ? "hueco" : "huecos"} más entre etapas`);
+  const t = out.join(", "); return t && t[0].toUpperCase() + t.slice(1);
+}
 const DAY = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"], clk = (t, d = true) => { const m = Math.floor(t * 60 + 1e-6), h = Math.floor(m / 60); return DAY[Math.floor(h / 24) % 7] + " " + String(h % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0") + (d ? " · día " + (Math.floor(h / 24) + 1) : ""); };
 let lastLog = -1, lotKey = "";
 function log() { let lo = 0, hi = EV.length; while (lo < hi) { const m = lo + hi >> 1; EV[m].t <= T ? lo = m + 1 : hi = m; } if (lo === lastLog) return; lastLog = lo; $("log").innerHTML = EV.slice(Math.max(0, lo - 6), lo).reverse().map(e => `<li><span>${clk(e.t + t0, false)}</span><b>${esc(e.kind)}</b><span lang="en">${esc(e.lot)}: ${esc(e.detail)}</span></li>`).join("") || "<li>Aún no hay señales.</li>"; }
@@ -257,14 +264,16 @@ const setPlay = p => { play = p; $("pp").textContent = p ? "Pausa" : "Iniciar"; 
 function texts() { $("name").textContent = title(BASE); $("lesson").textContent = about.lesson || ""; $("lesson").hidden = !about.lesson; $("lotis").textContent = about.lot ? `Un lote es ${about.lot}. ` : ""; $("tl").max = tmax; $("kind").textContent = BASE.mine ? "Es tu planta: los datos son los que tú has puesto. " : "Planta ficticia, datos ilustrativos. "; $("edt").textContent = BASE.mine ? "Seguir editando" : "Editar una copia"; PLANTS.forEach((_, i) => { const b = $("t" + i); if (b) b.setAttribute("aria-pressed", i === N); }); }
 function show(i, saved, keep) { choose(i); if (saved) G = { ...clone(DEF), ...saved.G, sv: { ...DEF.sv, ...saved.G.sv }, mod: saved.G.mod || {} }; T = saved ? saved.T : keep ? Math.min(T, tmax) : Math.min(150, tmax / 3); texts(); if (scene) build(); units3d.sig = ""; run(); LAB[keep ? "stale" : "reset"](); form(); if (scene && init.sized && !keep) home(); }
 function tabs() {
-  $("tabs").innerHTML = PLANTS.map((p, i) => `<button type="button" id="t${i}">${esc(title(p).split(":")[0])}</button>`).join("") + '<button type="button" id="tnew">+ Crear la mía</button>'; PLANTS.forEach((p, i) => { $("t" + i).onclick = () => { if (i !== N) { show(i); EDIT.close(); } }; });
-  $("tnew").hidden = PLANTS.some(p => p.mine); $("tnew").onclick = () => EDIT.blank(); texts();
+  $("tabs").innerHTML = PLANTS.map((p, i) => `<button type="button" id="t${i}">${esc(title(p).split(":")[0])}</button>`).join("") + '<button type="button" id="tnew">+ Crear la mía</button><button type="button" id="thist">+ Desde un histórico</button>'; PLANTS.forEach((p, i) => { $("t" + i).onclick = () => { if (i !== N) { show(i); EDIT.close(); $("hist").hidden = true; } }; });
+  $("tnew").hidden = PLANTS.some(p => p.mine); $("tnew").onclick = () => { $("hist").hidden = true; EDIT.blank(); }; $("thist").onclick = () => TOOLS.openHist(); texts();
 }
-// Everything lab.js and editor.js need from here
-const app = { $, esc, es, n1, sign, clone, clamp, title, params, changed, show, tabs, machines: MACHINES, get G() { return G; }, get BASE() { return BASE; }, get N() { return N; }, get R() { return R; } };
-let LAB = { stale() {}, reset() {} }, EDIT = { close() {}, get() { return null; } };
+// A button that asks to be pressed twice before it replaces or deletes something
+const sure = (b, ask, then) => { if (b.dataset.sure === "1") { b.dataset.sure = ""; b.textContent = b.dataset.was; then(); return; } b.dataset.was = b.textContent; b.dataset.sure = "1"; b.textContent = ask; setTimeout(() => { if (b.dataset.sure === "1") { b.dataset.sure = ""; b.textContent = b.dataset.was; } }, 4000); };
+// Everything lab.js, editor.js and tools.js need from here
+const app = { $, esc, es, n1, sign, clone, clamp, title, params, changed, describe, sure, show, tabs, machines: MACHINES, get G() { return G; }, set G(g) { G = g; }, get DEF() { return DEF; }, get BASE() { return BASE; }, get N() { return N; }, get R() { return R; } };
+let LAB = { stale() {}, reset() {} }, EDIT = { close() {} }, TOOLS = { changed() {}, openHist() {} };
 function start(s) {
-  LAB = labPanel(app); choose(0); EDIT = editor(app); const mine = (s && s.mine) || EDIT.stored(); if (mine && EDIT.valid(mine)) PLANTS.push(mine);
+  LAB = labPanel(app); choose(0); EDIT = editor(app); const mine = (s && s.mine) || EDIT.stored(); if (mine && EDIT.valid(mine)) PLANTS.push(mine); TOOLS = tools(app, LAB, EDIT);
   const ok = s && s.G && PLANTS[s.i || 0]; if (ok && s.sp) $("sp").value = s.sp; setPlay(play); show(ok ? s.i || 0 : 0, ok ? s : null); tabs();
   try { init(); build(); units3d(); $("msg").remove(); requestAnimationFrame(loop); } catch (e) { console.error(e); scene = null; $("msg").textContent = "Este navegador no ha podido abrir la vista 3D (WebGL). Los indicadores y los cambios de abajo siguen funcionando."; }
 }

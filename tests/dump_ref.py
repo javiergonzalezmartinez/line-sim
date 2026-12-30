@@ -87,5 +87,30 @@ def noisy(path, seeds=range(1, 31)):
             "low": sum(s.low_yield for r in rs for s in r.stats) / n, "pm": sum(s.pm for r in rs for s in r.stats) / n}
 
 
+def logs():
+    """Lot logs of three plants, with what plantsim.lotlog makes of them."""
+    import os
+    import tempfile
+    from plantsim import lotlog
+    out = {}
+    with tempfile.TemporaryDirectory() as d:
+        for name in ("automotive", "pharma_flow", "dispatch_fifo"):
+            p, path = load(f"examples/{name}.json"), os.path.join(d, name + ".csv")
+            lotlog.write_log(p, simulate(p), path)
+            rows = lotlog.read_log(path)
+            cfg = lotlog.fit(rows)
+            with open(path, encoding="utf-8", newline="") as f:
+                out[name] = {"csv": f.read(), "cfg": cfg, "real": lotlog.compare(rows, cfg, 2)["real"]}
+    return out
+
+
+def split():
+    import dataclasses
+    from plantsim import report
+    p = load("examples/pharma_flow.json")
+    calm = dataclasses.replace(p, seed=1, stages=[dataclasses.replace(s, cv=0, breakdown_p=0, retest_p=0, **({"p": 0} if s.kind == "hold" else {})) for s in p.stages])
+    return report.split(calm, [simulate(calm)])
+
+
 if __name__ == "__main__":
-    json.dump({"zero": ref("examples/pharma_flow.json", True), "stat": ref("examples/pharma_flow.json", False, tuple(range(1, 21))), "bufzero": ref("examples/pharma_buffers.json", True), "features": features(), "plants": plants(), "noisy": noisy("examples/pm_b.json"), "bufstat": ref("examples/pharma_buffers.json", False, tuple(range(1, 21)))}, open(sys.argv[1], "w"))
+    json.dump({"logs": logs(), "split": split(), "zero": ref("examples/pharma_flow.json", True), "stat": ref("examples/pharma_flow.json", False, tuple(range(1, 21))), "bufzero": ref("examples/pharma_buffers.json", True), "features": features(), "plants": plants(), "noisy": noisy("examples/pm_b.json"), "bufstat": ref("examples/pharma_buffers.json", False, tuple(range(1, 21)))}, open(sys.argv[1], "w"))

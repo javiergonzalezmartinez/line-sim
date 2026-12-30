@@ -1,7 +1,7 @@
 // Plant editor: the visitor's own plant as a list of steps. app.js calls editor(app).
 // It edits the same config that Python reads, so fields that the form does not show (events, breaks, maintenance...) are kept.
 function editor(app) {
-  const { $, esc, es, clone, clamp } = app, STORE = "linesim-mia"; let steps = [], head = {}, order = "", timer = 0, opened = -1;
+  const { $, esc, es, clone, clamp, sure } = app, STORE = "linesim-mia"; let steps = [], head = {}, order = "", timer = 0, opened = -1;
   const CAL = { all: [null, 7, "A todas horas"], wk: [[8, 17], 5, "Lunes a viernes, de 8 a 17"], two: [[6, 22], 5, "Lunes a viernes, de 6 a 22"], six: [[6, 22], 6, "Lunes a sábado, de 6 a 22"] };
   const KIND = { process: "Máquina o puesto", wait: "Espera, almacén o tanque", hold: "Control de calidad que retiene", wave: "Salida de camiones" };
   const BY = { forklift: "Carretilla", agv: "AGV", pipe: "Tubería", conveyor: "Cinta", none: "Nada, está al lado" };
@@ -105,19 +105,21 @@ function editor(app) {
     steps = [step("Recepción", "process", { servers: 1, hours: 1, cv: .2, machine: "dock" }, "none"), step("Almacén de entrada", "wait", { hours: 8, cv: .3 }), step("Fabricación", "process", { servers: 1, hours: 3, cv: .1, changeover: .5, breakdown_p: .05, repair: 2, machine: "generic" }), step("Envasado", "process", { servers: 1, hours: 2.5, cv: .1, changeover: .5, machine: "palletiser", load: "cases" }), step("Expedición", "wave", { waves: [8, 16] })]; opened = 2; show(2); touch(true);
   }
   function copy() {                                                  // a copy of the plant on screen: its texts about the fictitious plant do not apply to the visitor's
-    const c = clone(app.BASE); if (!c.mine) { const t = "Mi planta: " + app.title(c).split(":").pop().trim(); c.about = { ...(c.about || {}), title: t, es: { ...(c.about?.es || {}), title: t } }; delete c.about.lesson; delete c.about.es.lesson; } open(c); show(); touch(true);
+    const c = clone(app.BASE); if (!c.mine) { const t = "Mi planta: " + app.title(c).split(":").pop().trim(); c.about = { ...(c.about || {}), title: t, es: { ...(c.about?.es || {}), title: t } }; delete c.about.lesson; delete c.about.es.lesson; delete c.about.challenge; } open(c); show(); touch(true);
   }
   const clean = () => { const c = config(); delete c.mine; c.note = c.note && !c.note.startsWith("FICT") ? c.note : "Planta creada con el editor de line-sim. Datos introducidos por el usuario."; return JSON.stringify(c, null, 1); };
-  const sure = (b, ask, then) => { if (b.dataset.sure === "1") { b.dataset.sure = ""; then(); return; } const t = b.textContent; b.dataset.sure = "1"; b.textContent = ask; setTimeout(() => { if (b.dataset.sure === "1") { b.dataset.sure = ""; b.textContent = t; } }, 4000); };
-  $("edt").onclick = () => { if (!app.BASE.mine && PLANTS.some(p => p.mine)) sure($("edt"), "Sustituye a la tuya: pulsa otra vez", copy); else copy(); }; $("eClose").onclick = () => { $("edit").hidden = true; };
+  $("edt").onclick = () => { $("hist").hidden = true; if (!app.BASE.mine && PLANTS.some(p => p.mine)) sure($("edt"), "Sustituye a la tuya: pulsa otra vez", copy); else copy(); }; $("eClose").onclick = () => { $("edit").hidden = true; };
   $("eCopy").onclick = async () => { const t = clean(); $("eJson").value = t; $("eIo").open = true; try { await navigator.clipboard.writeText(t); $("eMsg").textContent = "Archivo copiado. Guárdalo como mi_planta.json."; } catch { $("eJson").select(); $("eMsg").textContent = "Copia el texto del recuadro de abajo."; } $("eMsg").className = ""; };
   function load(text) {
     let c; try { c = JSON.parse(text); } catch { $("eMsg").textContent = "Ese texto no es un archivo de planta: no es JSON válido."; $("eMsg").className = "bad"; return; }
     if (!c || !Array.isArray(c.stages)) { $("eMsg").textContent = "A ese archivo le falta la lista de pasos (stages)."; $("eMsg").className = "bad"; return; }
-    c = { horizon: 2016, warmup: 336, seed: 1, ...c }; if (!Array.isArray(c.products)) c.products = []; const before = [head, steps, order]; try { open(c); draw(); if (!apply()) throw 0; $("eMsg").textContent = "Planta cargada."; } catch (e) { const why = e ? "Ese archivo no se puede leer como planta." : $("eMsg").textContent; [head, steps, order] = before; draw(); $("eMsg").textContent = why; $("eMsg").className = "bad"; }
+    const why = adopt(c); $("eMsg").textContent = why || "Planta cargada."; $("eMsg").className = why ? "bad" : "";
+  }
+  function adopt(c) {                                               // makes this config the visitor's plant; the reason in words when it cannot
+    c = { horizon: 2016, warmup: 336, seed: 1, ...c }; if (!Array.isArray(c.products)) c.products = []; const before = [head, steps, order]; try { open(c); draw(); if (!apply()) throw 0; return ""; } catch (e) { const why = e ? "Ese archivo no se puede leer como planta." : $("eMsg").textContent; [head, steps, order] = before; if (head.products) draw(); return why; }
   }
   $("eLoad").onclick = () => load($("eJson").value); $("eFile").onchange = async e => { const f = e.target.files[0]; if (f) { const t = await f.text(); $("eJson").value = t; load(t); e.target.value = ""; } };
-  $("eDrop").onclick = () => sure($("eDrop"), "Pulsa otra vez para borrarla", () => { $("eDrop").textContent = "Borrar mi planta"; try { localStorage.removeItem(STORE); } catch { /* nothing stored */ } const i = PLANTS.findIndex(p => p.mine); if (i >= 0) PLANTS.splice(i, 1); $("edit").hidden = true; app.show(0); app.tabs(); });
+  $("eDrop").onclick = () => sure($("eDrop"), "Pulsa otra vez para borrarla", () => { try { localStorage.removeItem(STORE); } catch { /* nothing stored */ } const i = PLANTS.findIndex(p => p.mine); if (i >= 0) PLANTS.splice(i, 1); $("edit").hidden = true; app.show(0); app.tabs(); });
   $("eForm").onsubmit = e => e.preventDefault();
-  return { blank, stored, valid: c => { try { return !problem(c); } catch { return false; } }, close() { $("edit").hidden = true; }, clean };
+  return { blank, stored, adopt, edit() { if (app.BASE.mine) { if (!steps.length) open(app.BASE); show(); } }, valid: c => { try { return !problem(c); } catch { return false; } }, close() { $("edit").hidden = true; }, clean };
 }

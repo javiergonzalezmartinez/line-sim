@@ -6,6 +6,10 @@
   "unit": "parts",
   "units_per_lot": 60,
   "lesson": "Every die change stops the only press. Group the same part in the queues, or halve the change, and the queue disappears without buying a machine.",
+  "challenge": {
+   "points": 5,
+   "days": 1.5
+  },
   "es": {
    "title": "Automoción: piezas estructurales",
    "lot": "un contenedor de 60 piezas",

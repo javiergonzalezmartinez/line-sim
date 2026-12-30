@@ -190,7 +190,15 @@ function levers(P){const copy=()=>JSON.parse(JSON.stringify(P)),L=nominalLoads(c
   if(S.some(s=>s.buffer!=null))add("buffer","","One more place in every limited buffer",q=>q.stages.forEach(s=>{if(s.buffer!=null)s.buffer++}));
   S.forEach((s,k)=>{if((s.kind==="wait"&&s.capacity==null||s.kind==="hold")&&s.hours*(s.kind==="hold"?(s.p==null?1:s.p):1)>=8)add("wait",s.name,"Half the time: "+s.name,q=>{q.stages[k].hours/=2})});
   return out}
+// ---- where the hours of a finished lot go; the parts add up to its lead time (same split as plantsim/report.py) ----------
+function leadSplit(P,R){const out={n:0,total:0,parts:{work:0,queue:0,wait:0,move:0,block:0},stages:{}};
+  const add=(k,part,h)=>{out.parts[part]+=h;const key=k+"|"+part;out.stages[key]=(out.stages[key]||0)+h};
+  for(const b of R.batches){if(b.d==null||b.d<P.warmup||!b.t.length)continue;out.n++;out.total+=b.t[b.t.length-1][4]-b.t[0][1];
+    for(const [k,arrive,start,end,leave] of b.t){const s=P.stages[k],rack=s.capacity!=null;
+      if(s.kind==="process"||rack){add(k,rack?"wait":"work",end-start);add(k,"queue",start-arrive)}else add(k,s.kind==="move"||s.kind==="wave"?"move":"wait",end-arrive);
+      add(k,"block",leave-end)}}
+  return out}
 function slug(x){return x.toLowerCase().replace(/\(.*?\)/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")}
 function mqtt(e,t0){return{topic:"fictitious-plant/"+slug(e.stage)+"/"+slug(e.src),payload:{ts:isoAt(e.t+t0),lot:e.lot,product:e.p,kind:e.kind,msg:e.detail,...(e.doc?{doc:e.doc}:{})}}}
 function mqttLines(ev,t0){return ev.map(e=>{const m=mqtt(e,t0);return JSON.stringify({topic:m.topic,payload:m.payload})}).join("\n")}
-if(typeof module!=="undefined")Object.assign(module.exports,{buildEvents,eventsCsv,lotLabel,clockLabel,pickEvents,mqtt,mqttLines,isoAt,shelfDays,levers,nominalLoads});
+if(typeof module!=="undefined")Object.assign(module.exports,{buildEvents,eventsCsv,lotLabel,clockLabel,pickEvents,mqtt,mqttLines,isoAt,shelfDays,levers,nominalLoads,leadSplit});

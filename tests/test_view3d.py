@@ -8,7 +8,7 @@ from plantsim.view3d import config, render
 class View3dTests(unittest.TestCase):
     def test_page_is_complete_and_offline(self):
         h = render(load("examples/pharma_flow.json"))
-        for k in ("THREE", "ORBIT", "MACHINES", "ENGINE", "CONFIG", "LAB", "EDITOR", "APP"):
+        for k in ("THREE", "ORBIT", "MACHINES", "ENGINE", "CONFIG", "LAB", "EDITOR", "LOTLOG", "PDF", "TOOLS", "APP"):
             self.assertFalse(f"%%{k}%%" in h, k)
         self.assertEqual(re.findall(r"<(?:script|link|img)[^>]+(?:src|href)=", h), [])
         self.assertTrue("default-src 'none'" in h)
@@ -22,8 +22,8 @@ class View3dTests(unittest.TestCase):
             self.assertIn(words, h)
         ids = re.findall(r'\bid="([\w-]+)"', h[:h.index('<script id="engine"')])
         self.assertEqual(len(ids), len(set(ids)))
-        js = "".join(open(f"plantsim/view3d/{f}.js", encoding="utf-8").read() for f in ("lab", "editor", "app"))
-        made = set(ids) | {"engine", "ap", "no", "co", "back", "all"} | set(re.findall(r'id="([\w-]+?)(?:\$\{|")', js))
+        js = "".join(open(f"plantsim/view3d/{f}.js", encoding="utf-8").read() for f in ("lab", "editor", "lotlog", "tools", "app"))
+        made = set(ids) | {"engine", "ap", "no", "co", "back", "all", "r"} | set(re.findall(r'id="([\w-]+?)(?:\$\{|")', js))
         self.assertEqual([i for i in set(re.findall(r'\$\("([\w-]+)"\)', js)) if i not in made], [])
 
     def test_buffers_become_an_option(self):

@@ -6,6 +6,10 @@
   "unit": "cups",
   "units_per_lot": 40000,
   "lesson": "Fermentation takes seven hours and cannot be hurried: three tanks set the pace of the whole plant. One more tank does more than one more filler.",
+  "challenge": {
+   "points": 5,
+   "days": 2.7
+  },
   "es": {
    "title": "Alimentación: yogur",
    "lot": "5.000 litros de leche, unas 40.000 tarrinas",

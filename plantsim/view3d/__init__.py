@@ -28,6 +28,6 @@ def config(plant: Plant) -> dict:
 def render(plants: Union[Plant, Sequence[Plant]]) -> str:
     plants = [plants] if isinstance(plants, Plant) else list(plants)
     parts = {"THREE": _read("..", "vendor", "three.r128.min.js"), "ORBIT": _read("..", "vendor", "OrbitControls.r128.js"), "MACHINES": _read("machines.js"),
-             "LAB": _read("lab.js"), "EDITOR": _read("editor.js"),
+             "LAB": _read("lab.js"), "EDITOR": _read("editor.js"), "LOTLOG": _read("lotlog.js"), "PDF": _read("pdf.js"), "TOOLS": _read("tools.js"),
              "ENGINE": engine_source(), "CONFIG": json.dumps([config(p) for p in plants]).replace("</", "<\\/"), "APP": _read("app.js")}
-    return re.sub(r"%%(THREE|ORBIT|MACHINES|LAB|EDITOR|ENGINE|CONFIG|APP)%%", lambda m: parts[m.group(1)], _read("page.html"))
+    return re.sub(r"%%(THREE|ORBIT|MACHINES|LAB|EDITOR|LOTLOG|PDF|TOOLS|ENGINE|CONFIG|APP)%%", lambda m: parts[m.group(1)], _read("page.html"))

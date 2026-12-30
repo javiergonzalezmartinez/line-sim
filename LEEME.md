@@ -36,6 +36,9 @@ Son procesos genéricos con nombres y números inventados. No representan a ning
 
 - **Saber qué mejorar primero**: prueba cada mejora por separado con varias réplicas y las ordena, con `--levers-view` o con el botón de la página 3D.
 - **Hacer la hoja de ruta**: aplica la mejor mejora, vuelve a mirar y repite, con `--roadmap-view` o en la página 3D. Con tus importes calcula también el valor anual y en cuánto se paga.
+- **Guardar escenarios en la página 3D** y compararlos con el caso base, con «Guardar escenario».
+- **Hacer un informe** en español: en PDF desde la página 3D, o con `--report`.
+- **Practicar**: cada fábrica trae un reto, un plazo que conseguir con unos pocos puntos para gastar en mejoras.
 - **Comparar dos escenarios** con intervalos de confianza, para saber si la mejora es real o azar: `--whatif` y `--whatif-view`.
 - **Encontrar el cuello de botella** y ver cómo se mueve: `--bottleneck-view`, `--pareto-view`, `--oee-view`.
 - **Decidir reglas**: orden de las colas, límite de lotes en planta (CONWIP), frecuencia de mantenimiento preventivo.
@@ -45,7 +48,7 @@ Son procesos genéricos con nombres y números inventados. No representan a ning
 
 **En la página 3D, sin tocar archivos.** Pulsa «+ Crear la mía», o «Editar una copia» en cualquiera de las cuatro. Cada paso es una ficha: qué es, cuántas máquinas, cuántas horas, cambio de producto, averías, horario. Se guarda en ese navegador, y puedes copiarla como archivo para usarla con el resto de opciones.
 
-**Desde un histórico de producción.** Con un CSV que tenga lote, etapa, inicio y fin (mejor si también trae producto y máquina):
+**Desde un histórico de producción.** En la página 3D, pulsa «+ Desde un histórico» y elige un CSV o pega las filas copiadas de Excel. Hacen falta lote, etapa, inicio y fin; mejor si también hay producto y máquina. El archivo no sale de tu móvil u ordenador. También hay una orden que hace lo mismo:
 
     python3 -m plantsim.lotlog historico.csv --out mi_planta.json --check ajuste.html
 
@@ -53,7 +56,7 @@ Estima las etapas, las horas, las máquinas, los cambios de producto y los turno
 
     python3 -m plantsim examples/home_care.json --log-csv historico.csv
 
-Todo se queda en tu ordenador. No subas datos reales a un repositorio público.
+No subas datos reales a un repositorio público.
 
 **A mano.** Copia la que más se parezca y edita las etapas (`stages`): `servers` son las máquinas, `hours` las horas por lote, `changeover` el cambio de producto y `breakdown_p` la probabilidad de avería por lote. Si escribes mal un nombre, el programa te avisa.
 

@@ -2,7 +2,8 @@
 
     python3 -m plantsim.lotlog log.csv --out my_plant.json --check fit.html
 
-The log is a CSV with one row per lot and step. Columns (any order, `;` or `,`, English or Spanish names):
+`view3d/lotlog.js` is the same method for the 3D page; tests/engine.test.js compares them.
+The log is a CSV with one row per lot and step. Columns (any order; `;`, `,` or tabs; English or Spanish names):
     lot (lote), stage (etapa, paso, operacion), start (inicio), end (fin)           required
     product (producto), resource (recurso, maquina)                                  optional
 Times are ISO dates (2026-03-01T08:30), Spanish dates (01/03/2026 08:30) or plain hours. `start` and `end` are the start and end of
@@ -29,14 +30,18 @@ import csv
 import dataclasses
 import datetime as dt
 import html as H
+import io
 import json
+import re
 import statistics as st
 import sys
+import unicodedata
 from collections import Counter, defaultdict
 from typing import Dict, List, Optional
 
-COLUMNS = {"lot": ("lot", "lote", "batch", "order", "orden"), "stage": ("stage", "etapa", "paso", "operation", "operacion", "operación", "step", "fase"), "start": ("start", "inicio", "comienzo"),
-           "end": ("end", "fin", "final"), "product": ("product", "producto", "material", "sku"), "resource": ("resource", "recurso", "maquina", "máquina", "machine", "line", "linea", "línea")}
+# Without accents. A header counts if it is one of these words or contains one: "Fecha de inicio" is the start.
+COLUMNS = {"lot": ("lot", "lote", "batch", "order", "orden"), "stage": ("stage", "etapa", "paso", "operation", "operacion", "step", "fase"), "start": ("start", "inicio", "comienzo"),
+           "end": ("end", "fin", "final"), "product": ("product", "producto", "material", "sku"), "resource": ("resource", "recurso", "maquina", "machine", "line", "linea", "equipo")}
 
 
 POOR = "Poor fit: over 30% away from the log. Do not use this plant before finding out what is missing (rows, priorities, closed hours)."
@@ -53,7 +58,7 @@ def _time(text: str) -> float:
         return float(t.replace(",", "."))
     except ValueError:
         pass
-    for f in (None, "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d-%m-%Y %H:%M"):
+    for f in (None, "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d-%m-%Y %H:%M", "%d/%m/%y %H:%M:%S", "%d/%m/%y %H:%M"):
         try:
             d = dt.datetime.fromisoformat(t.replace("Z", "")) if f is None else dt.datetime.strptime(t, f)
             return (d.replace(tzinfo=None) - dt.datetime(2024, 1, 1)).total_seconds() / 3600.0
@@ -62,32 +67,41 @@ def _time(text: str) -> float:
     raise LogError(f"{text!r} is not a time")
 
 
+def _plain(text: str) -> str:
+    """Lower case, no accents."""
+    return "".join(c for c in unicodedata.normalize("NFD", text.strip().lower()) if not unicodedata.combining(c))
+
+
 def read_log(path: str) -> List[dict]:
     """[{lot, stage, start, end, product, resource}] with times in hours."""
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        head = f.readline()
-        f.seek(0)
-        rows = csv.reader(f, delimiter=";" if head.count(";") > head.count(",") else ",")
-        names = [h.strip().lower() for h in next(rows, [])]
-        where = {k: next((names.index(a) for a in alts if a in names), None) for k, alts in COLUMNS.items()}
-        for k in ("lot", "stage", "start", "end"):
-            if where[k] is None:
-                raise LogError(f"missing column {k!r} (accepted names: {', '.join(COLUMNS[k])})")
-        out, seen = [], set()
-        for n, r in enumerate(rows, 2):
-            if not any(c.strip() for c in r) or tuple(r) in seen:         # empty or repeated row
-                continue
-            seen.add(tuple(r))
-            try:
-                get = lambda k: r[where[k]].strip() if where[k] is not None else ""
-                e = {"lot": get("lot"), "stage": get("stage"), "start": _time(get("start")), "end": _time(get("end")), "product": get("product") or "A", "resource": get("resource")}
-            except (IndexError, LogError) as err:
-                raise LogError(f"row {n}: {err if isinstance(err, LogError) else 'too few columns'}") from None
-            if not e["lot"] or not e["stage"]:
-                raise LogError(f"row {n}: lot and stage cannot be empty")
-            if e["end"] < e["start"]:
-                raise LogError(f"row {n}: it ends before it starts")
-            out.append(e)
+    with open(path, "rb") as f:
+        raw = f.read()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:                                     # what Excel saves as plain CSV in Spanish Windows
+        text = raw.decode("cp1252", errors="replace")
+    head = text.split("\n", 1)[0]
+    rows = csv.reader(io.StringIO(text, newline=""), delimiter=max(",;\t", key=head.count))
+    names = [_plain(h) for h in next(rows, [])]
+    where = {k: next((names.index(a) for a in alts if a in names), next((i for i, h in enumerate(names) if set(re.split(r"\W+", h)) & set(alts)), None)) for k, alts in COLUMNS.items()}
+    for k in ("lot", "stage", "start", "end"):
+        if where[k] is None:
+            raise LogError(f"missing column {k!r} (accepted names: {', '.join(COLUMNS[k])})")
+    out, seen = [], set()
+    for n, r in enumerate(rows, 2):
+        if not any(c.strip() for c in r) or tuple(r) in seen:             # empty or repeated row
+            continue
+        seen.add(tuple(r))
+        try:
+            get = lambda k: r[where[k]].strip() if where[k] is not None else ""
+            e = {"lot": get("lot"), "stage": get("stage"), "start": _time(get("start")), "end": _time(get("end")), "product": get("product") or "A", "resource": get("resource")}
+        except (IndexError, LogError) as err:
+            raise LogError(f"row {n}: {err if isinstance(err, LogError) else 'too few columns'}") from None
+        if not e["lot"] or not e["stage"]:
+            raise LogError(f"row {n}: lot and stage cannot be empty")
+        if e["end"] < e["start"]:
+            raise LogError(f"row {n}: it ends before it starts")
+        out.append(e)
     if len({e["lot"] for e in out}) < 10:
         raise LogError("at least 10 lots are needed")
     return out

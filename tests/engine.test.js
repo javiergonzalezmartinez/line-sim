@@ -133,3 +133,49 @@ for (const r of ref.plants) test('shipped plant, same as Python: ' + r.name, () 
   assert.deepStrictEqual(Object.keys(l), Object.keys(r.loads)); for (const k in l) assert.ok(Math.abs(l[k].total - r.loads[k].total) < 1e-9, k);
   const list = levers(copy()); assert.deepStrictEqual(list.map(x => [x.kind, x.at, x.label]), r.levers); list.forEach(x => simulate(x.plant));
 });
+
+// ---- the 3D page's own modules
+const LOTLOG = require('../plantsim/view3d/lotlog.js'), pdf = require('../plantsim/view3d/pdf.js'), { leadSplit } = require('../plantsim/engine.js');
+const plant = n => JSON.parse(fs.readFileSync(path.join(__dirname, `../examples/${n}.json`), 'utf8'));
+
+test('a plant from a log: the page and Python estimate the same from the same file', () => {
+  for (const [n, x] of Object.entries(ref.logs)) {
+    const rows = LOTLOG.read(x.csv), c = LOTLOG.fit(rows), s = LOTLOG.stats(rows, c);
+    assert.strictEqual(c.stages.length, x.cfg.stages.length, n);
+    c.stages.forEach((a, i) => { const b = x.cfg.stages[i]; assert.deepStrictEqual(Object.keys(a).sort(), Object.keys(b).sort(), n + ' ' + b.name); for (const k in b) if (typeof b[k] === 'number') assert.ok(Math.abs(a[k] - b[k]) < .002, `${n} ${b.name} ${k}: ${a[k]} vs ${b[k]}`); else if (k !== 'name' || b.kind !== 'wait') assert.deepStrictEqual(a[k], b[k], n + ' ' + b.name); });
+    assert.deepStrictEqual([c.products, c.release_every, c.horizon, c._estimates.length], [x.cfg.products, x.cfg.release_every, x.cfg.horizon, x.cfg._estimates.length], n);
+    assert.ok(Math.abs(s.lead - x.real.lead) < 1e-6 && Math.abs(s.thr - x.real.thr) < 1e-6, n);
+  }
+});
+
+test('a log written by the page gives back machines and changeovers', () => {
+  const P = plant('home_care'), text = LOTLOG.write(P, simulate(P)), got = Object.fromEntries(LOTLOG.fit(LOTLOG.read(text)).stages.map(s => [s.name, s]));
+  for (const s of P.stages.filter(s => s.kind === 'process' && s.capacity == null)) { assert.strictEqual(got[s.name].servers, s.servers || 1, s.name); assert.ok(Math.abs((got[s.name].changeover || 0) - (s.changeover || 0)) <= .1 * Math.max(1, s.changeover || 0), s.name); }
+});
+
+test('log reader: tabs, accents, dates, repeated rows and errors in words', () => {
+  const row = i => [`L${i}`, 'Añil', 'Mezcla', 'M1', `${1 + i}/03/26 08:00`, `${1 + i}/03/2026 08:45:00`].join('\t'), head = ['Nº de lote', 'Producto', 'Etapa', 'Máquina', 'Fecha de inicio', 'Fecha de fin'].join('\t');
+  const r = LOTLOG.read([head, ...Array.from({ length: 12 }, (_, i) => row(i)), row(3), ''].join('\r\n')); assert.strictEqual(r.length, 12); assert.deepStrictEqual([r[1].start - r[0].start, r[0].end - r[0].start, r[0].resource], [24, .75, 'M1']);
+  for (const [t, words] of [['a;b\n1;2', /Falta la columna «lote»/], ['lote;etapa;inicio;fin\nL1;A;ayer;2', /Fila 2: «ayer» no es una fecha/], ['lote;etapa;inicio;fin\nL1;A;31/02/2026 08:00;2', /no es una fecha/], ['lote;etapa;inicio;fin\nL1;A;5;2', /termina antes/], ['lote;etapa;inicio;fin\nL1;A;1;2', /al menos 10 lotes/], ['', /Falta la columna/]]) assert.throws(() => LOTLOG.read(t), words);
+});
+
+test('where the lead time goes: the parts add up, and match Python without randomness', () => {
+  const P = cfg(); P.seed = 1; P.stages.forEach(s => { s.cv = 0; s.breakdown_p = 0; s.retest_p = 0; if (s.kind === 'hold') s.p = 0; }); const s = leadSplit(P, simulate(P)), names = { work: 'trabajo', queue: 'cola', wait: 'espera', move: 'transporte', block: 'bloqueo' };
+  assert.ok(Math.abs(Object.values(s.parts).reduce((a, b) => a + b, 0) - s.total) < 1e-6); assert.strictEqual(s.n, ref.split.lots); for (const k in names) assert.ok(Math.abs(s.parts[k] / s.n - ref.split.parts[names[k]]) < 1e-6, k);
+});
+
+test('PDF: every offset of the index points at its object, and accents survive', () => {
+  const d = pdf('Prueba'); d.text(48, 60, 'Añadir (uno) \\ − 5 € ▲', { bold: true }); d.page(); d.rect(1, 2, 3, 4, '#ff0000'); const t = Buffer.from(d.bytes()).toString('latin1'), n = +t.match(/xref\n0 (\d+)/)[1];
+  assert.strictEqual(+t.match(/startxref\n(\d+)/)[1], t.indexOf('xref\n0')); [...t.matchAll(/(\d{10}) 00000 n/g)].forEach((m, i) => assert.ok(t.slice(+m[1]).startsWith(`${i + 1} 0 obj`))); assert.strictEqual([...t.matchAll(/ 0 obj/g)].length, n - 1);
+  assert.ok(t.includes('(A\\361adir \\(uno\\) \\\\ \\226 5 \\200 ?) Tj')); assert.ok(t.includes('/Count 2'));
+  for (const m of t.matchAll(/\/Length (\d+) >>\nstream\n([\s\S]*?)\nendstream/g)) assert.strictEqual(m[2].length, +m[1]); assert.ok(d.wrap('una frase bastante larga que no cabe', 60, 10).length > 2);
+});
+
+test('challenge of each factory: it can be won, no single change wins it, and most combinations do not', () => {
+  const COST = { add: 3, hours24: 3, setup: 2, repair: 2, wait: 2, rule: 1 }, mean = (P, n) => { let a = 0; for (let i = 0; i < n; i++) { const q = JSON.parse(JSON.stringify(P)); q.seed = P.seed + i; a += simulate(q).leadDays; } return a / n; };
+  const known = { pharma_flow: ['hours24|', 'wait|Quarantine (waiting for QC)'], automotive: ['setup|Stamping', 'rule|', 'wait|Coil store wait'], food: ['add|Fermentation tanks', 'wait|Microbiology release'], home_care: ['setup|Bottling lines', 'rule|', 'wait|Warehouse stay'] };
+  for (const [n, keys] of Object.entries(known)) {
+    const P = plant(n), { points, days } = P.about.challenge, find = (q, k) => levers(q).find(l => l.kind + '|' + l.at === k); let q = P, cost = 0; for (const k of keys) { q = find(q, k).plant; cost += COST[k.split('|')[0]]; }
+    assert.ok(cost <= points, n); assert.ok(mean(q, 12) <= days, `${n}: ${mean(q, 12)}`); for (const l of levers(P)) if (l.kind in COST) assert.ok(mean(l.plant, 3) > days, `${n}: ${l.kind} ${l.at} alone`);
+  }
+});

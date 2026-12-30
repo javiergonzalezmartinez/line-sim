@@ -140,6 +140,13 @@ The light of each machine comes from the simulation: working, changeover, breakd
 
 The editor ("+ Crear la mía", or "Editar una copia" on any plant) builds a plant with a card per step; the floor plan is drawn automatically. It is kept in the browser (localStorage) and can be copied as JSON, which the Python commands accept, or loaded from a file.
 
+Four more panels (`plantsim/view3d/tools.js`):
+
+- **"+ Desde un histórico"**: the method of `plantsim.lotlog` in the browser (`lotlog.js`; a test feeds both the same files). It takes a CSV with `;`, `,` or tabs, in UTF-8 or as Excel saves it, or rows pasted from a spreadsheet.
+- **"Guardar escenario"**: up to eight per plant, kept in the browser, each simulated over the same 12 seeds as the base case. They are calculated again when the plant changes.
+- **"Reto"**: the target and the points are in `about.challenge`. Costs: another machine 3, open day and night 3, half a changeover, breakdowns or wait 2, queue rule 1. The seeds are fixed, so the same answer always gives the same result. A test checks that each challenge can be won, and not with a single change.
+- **"Informe"**: the content of `--report`, with 12 seeds, for the plant as it is on screen, and saved as an A4 PDF by a small writer of our own (`pdf.js`, no library).
+
 Drawing only, not modelled: machine shapes, enlarged lots and vehicles, trucks, empty trips, and the path of pipes and conveyors (their time is the `hours` of the stage).
 
 Tests: `python3 -m unittest discover -s tests -t .` and `node --test tests/`. The JS engine is checked against Python: every lot finishes at the same time with randomness off, for the plain flow, finite buffers, each queue rule, CONWIP, maintenance, product times and all of them together; with randomness on, means over 20 to 30 seeds agree within a few percent. Only `sync_streams` is not in the JS engine (it pairs random draws between scenarios and does not change the plant).

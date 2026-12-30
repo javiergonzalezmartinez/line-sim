@@ -60,14 +60,17 @@ All of them: [gallery](docs/GALLERY.md).
 Three ways, from the easiest:
 
 1. **On the 3D page**, without touching a file: the button "+ Crear la mía" starts a plant from scratch or from a copy of a factory, with a card per step. It stays in the browser and can be saved as JSON for the commands above.
-2. **From a production log**: `python3 -m plantsim.lotlog log.csv --out my_plant.json --check fit.html` estimates stages, hours, machines, changeovers and shifts from a CSV with lot, stage, start and end (better with product and resource), and compares the simulated plant with the log. To try it with a known answer, `--log-csv log.csv` writes the log of any example.
+2. **From a production log**, also on the 3D page ("+ Desde un histórico": pick a CSV or paste the rows from a spreadsheet) or with a command: `python3 -m plantsim.lotlog log.csv --out my_plant.json --check fit.html` estimates stages, hours, machines, changeovers and shifts from a CSV with lot, stage, start and end (better with product and resource), and compares the simulated plant with the log. To try it with a known answer, `--log-csv log.csv` writes the log of any example.
 3. **By hand**, editing the JSON file described below.
 
 | | |
 |---|---|
 | ![Editor](docs/img/editor.png)<br>The editor on the 3D page | ![Report](docs/img/report.png)<br>The report in Spanish |
+| ![Log](docs/img/log.png)<br>A plant from a production log | ![PDF](docs/img/pdf.png)<br>The PDF that the 3D page saves |
 
-Real production data stays on your computer: nothing is sent anywhere. Do not commit it to a public repository.
+Real production data stays on your computer or phone: nothing is sent anywhere. Do not commit it to a public repository.
+
+The 3D page also keeps scenarios and compares them, sets a challenge for each factory (a target lead time with a few points to spend), and writes the report as a PDF.
 
 ## The plant file
 
@@ -78,7 +81,7 @@ Real production data stays on your computer: nothing is sent anywhere. Do not co
 
 - **Kinds**: `process` (machines or people), `move` (forklifts, usually a shared `pool`), `wait` (time only, or rack positions with `capacity`), `hold` (a share `p` of the lots is held, some rejected), `wave` (leaves at fixed hours).
 - **Calendar**: `window`, `workdays`, `breaks`. **Losses**: `changeover`, `breakdown_p` and `repair`, `retest_p`, `shortage_p`, `yield_min`, `pm_every_h`. **Space**: `buffer`. **Transport**: `vehicle` (`forklift`, `agv`, `pipe`, `conveyor`).
-- **Plant**: `release_every`, `products`, `horizon`, `warmup`, `seed`, `dispatch` (`fifo`, `same_product_first`, `edd`, `spt`, `cr`), `conwip`, `due_h`, `hours_factor`, `about` (title and names for the pages), `economics` (`margin_per_lot`, `holding_per_lot_day`, `costs`; only for the road map and the report).
+- **Plant**: `release_every`, `products`, `horizon`, `warmup`, `seed`, `dispatch` (`fifo`, `same_product_first`, `edd`, `spt`, `cr`), `conwip`, `due_h`, `hours_factor`, `about` (title and names for the pages, target of the `challenge`), `economics` (`margin_per_lot`, `holding_per_lot_day`, `costs`; only for the road map and the report).
 - **Drawing**: `machine` and `load` choose the shapes of the 3D view. Without them it guesses from the name.
 
 Every field is described where it is defined, in [`plantsim/model.py`](plantsim/model.py). A misspelled key is reported, not ignored.
@@ -111,6 +114,8 @@ Nothing here is validated against a real plant, so do not quote results as plant
 
     python3 -m unittest discover -s tests -t .
     node --test tests/*.test.js
+
+One of them drives the 3D page in Chrome or Chromium, without extra packages, and is skipped where there is none.
 
 They run on every push and pull request. `pip install ruff && ruff check .` finds common mistakes.
 

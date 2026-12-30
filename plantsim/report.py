@@ -6,7 +6,7 @@ The names of stages and resources come from about.es.names in the config; withou
 the finished lots, so that the parts add up to the total:
   trabajo     the work itself (process stages, start to end)
   cola        from the arrival at the stage to the start: queue, changeover, closed hours, maintenance
-  espera      planned waits, holds and maturing
+  espera      planned waits, holds and the stay in tanks, silos and racks
   transporte  moves, with the wait for a free vehicle
   bloqueo     finished, but the next place is full
 """
@@ -55,7 +55,7 @@ def split(plant, runs) -> Dict[str, object]:
         for k, arrive, start, end, leave in b.trace:
             s = plant.stages[k]
             if s.kind == "process":
-                stages[s.name, "trabajo"] += end - start
+                stages[s.name, "espera" if s.rack else "trabajo"] += end - start
                 stages[s.name, "cola"] += start - arrive
             elif s.kind in ("move", "wave"):
                 stages[s.name, "transporte"] += end - arrive
