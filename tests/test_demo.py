@@ -10,7 +10,7 @@ def read(*parts):
 
 class DemoTest(unittest.TestCase):
     def test_flags_in_the_documents_exist_in_cli(self):
-        cli = read("plantsim", "cli.py")
+        cli = read("plantsim", "cli.py") + read("plantsim", "lotlog.py")
         flags = set()
         for doc in (("README.md",), ("LEEME.md",), ("docs", "DETAILS.md"), ("docs", "OVERVIEW.md")):
             flags |= set(re.findall(r"`?python3? -m plantsim[^\n`]*|`examples/[^\n`]*", read(*doc)))

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <title>Fábricas line-sim en 3D</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; worker-src blob:">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#111214,#f1f1f2);--soft:light-dark(#54575d,#a9acb3);--panel:light-dark(#fff,#1e2023);--line:light-dark(#cfd1d6,#383b41);--acc:#ff4f00;--floor:light-dark(#f8f8f9,#2a2d32);--ground:light-dark(#d3d5da,#1b1d20);--wall:light-dark(#b4b8c0,#50555e)}
@@ -17,7 +17,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
 </style></head><body>
 <style>
 header{padding:14px 16px;display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline}header p{color:var(--soft);font-size:14px}
-#tabs{flex-basis:100%;display:flex;gap:6px;overflow-x:auto;padding:4px 0 2px}#tabs[hidden]{display:none}#tabs button{flex:none}
+#tabs{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 2px}#tabs button{padding:0 12px}#tnew{border-style:dashed}
 #stage{position:relative;height:min(62vh,760px);min-height:360px;background:var(--ground);overflow:hidden}
 #stage canvas{display:block;touch-action:none}
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
@@ -27,11 +27,14 @@ header{padding:14px 16px;display:flex;flex-wrap:wrap;gap:4px 20px;align-items:ba
 #view{position:absolute;right:12px;top:10px;display:flex;gap:6px}
 #msg{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center}
 #ctl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 16px;background:var(--panel);border-block:1px solid var(--line)}
+#wipc{position:relative;height:58px;background:var(--panel);border-top:1px solid var(--line);color:var(--ink)}#wipc svg{display:block;width:100%;height:100%;padding-top:14px}#wipc i{position:absolute;top:0;bottom:0;width:2px;background:var(--acc)}#wipc span{position:absolute;left:16px;top:3px;font-size:13px;line-height:1.3;color:var(--soft);background:var(--panel);padding-right:6px}
+#ctl button,#ctl select{white-space:nowrap}
 #pp{background:var(--acc);border-color:var(--acc);color:#111;font-weight:600;min-width:92px}
 </style>
-<header><h1 id="name">Fábricas line-sim en 3D</h1><p><span id="lotis"></span>Planta ficticia, datos ilustrativos. Toca un lote para seguirlo.</p><nav id="tabs" aria-label="Fábrica" hidden></nav></header>
+<header><h1 id="name">Fábricas line-sim en 3D</h1><p><span id="lotis"></span><span id="kind">Planta ficticia, datos ilustrativos. </span>Toca un lote para seguirlo.</p><nav id="tabs" aria-label="Fábrica"></nav></header>
 <div id="stage"><div id="msg">Cargando la planta…</div><div id="labels"></div><div id="clock"></div>
 <div id="view"><button id="v3" aria-pressed="true">3D</button><button id="v2" aria-pressed="false">Planta 2D</button></div></div>
+<div id="wipc"></div>
 <div id="ctl"><button id="pp">Pausa</button><input id="tl" type="range" min="0" max="1680" step="0.05" value="150" aria-label="Momento de la simulación">
 <select id="sp" aria-label="Velocidad"><option value="auto">Auto</option><option value="0.1">6 min/s</option><option value="0.5">30 min/s</option><option value="2">2 h/s</option><option value="12">12 h/s</option></select></div>
 <style>
@@ -39,24 +42,42 @@ main{max-width:1240px;margin:auto;padding:22px 16px 48px;display:grid;gap:34px}
 #kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:18px 24px}
 #kpi b{display:block;font-size:30px;font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums}#kpi b.t{font-size:21px;line-height:1.55}#kpi span{font-size:14px;color:var(--soft);display:block}
 #lesson{font-size:clamp(18px,2.4vw,23px);line-height:1.35;max-width:62ch;margin:0}
-#levers .top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}#levers h2{margin-bottom:4px}#levers p{color:var(--soft);font-size:15px}#try{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}#try:disabled{opacity:.7}
-#lev{list-style:none;margin:10px 0 0;padding:0}#lev li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}#lev b{font-weight:600}#lev .steps{height:10px;margin:5px 0;max-width:420px}#lev span,#lev .end{font-size:14px;color:var(--soft)}#lev .end{display:block}
+#intro{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;justify-content:space-between}#intro p{flex:1 1 320px}
+#levers>p,#edit>p,details p{color:var(--soft);font-size:15px;max-width:70ch}#levers h2{margin-bottom:4px}#prog{font-variant-numeric:tabular-nums;color:var(--ink)!important}
+.mv{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}#try,#road{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}button:disabled{opacity:.5;cursor:default}
+.ck{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center;min-height:44px;font-size:15px}.ck input{width:20px;height:20px;accent-color:var(--acc)}
+#lev,#map{list-style:none;margin:0;padding:0}#lev li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}#map li{padding:12px 0;border-top:1px solid var(--line)}#lev b,#map b{font-weight:600}#lev .steps,#map .steps{height:10px;margin:5px 0;max-width:420px}#lev span,#map span,.end{font-size:14px;color:var(--soft);display:block}#lev .eur,#map .eur{color:var(--ink);font-weight:600}#lev .end{display:block}.act{display:grid;gap:6px}.quiet{background:none;font-size:14px;color:var(--soft);padding:0 8px}
+.cost{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:14px;margin-top:6px}.cost input{width:130px}
+input:not([type=range]):not([type=checkbox]),textarea{font:inherit;font-size:16px;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:6px 10px;width:100%}.cost input:not([type=range]){width:130px}textarea{font:13px/1.45 ui-monospace,Menlo,monospace}code{overflow-wrap:anywhere}
+#edit{background:var(--panel);border-radius:8px;padding:16px;scroll-margin-top:8px}#edit input,#edit select,#edit textarea{background:var(--bg)!important}#edit .top{display:flex;justify-content:space-between;align-items:center;gap:10px}#edit h2{margin:0}
+.fs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 14px;margin:12px 0}.fs label,#eIo label{display:grid;gap:4px;font-size:14px;align-content:end}.fs .wide{grid-column:1/-1}.fs select{width:100%;min-width:0}#eIo label{margin:10px 0}
+#eMsg{min-height:1.5em;color:var(--soft)}#eMsg.bad{color:light-dark(#b3261e,#ff8a80);font-weight:600}.st{border-top:1px solid var(--line)}.st summary{gap:4px 12px;flex-wrap:wrap;padding:8px 0;font-weight:400}.st summary b{font-weight:600}.st summary span{color:var(--soft);font-size:14px}.st[open]{padding-bottom:6px}
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:34px 48px}
 #lot{background:var(--panel);border-radius:8px;padding:16px}#lot .top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .steps{display:flex;height:26px;margin:12px 0 6px;border-radius:4px;overflow:hidden;background:var(--line)}.steps i{display:block;height:100%}
 .key{font-size:14px;color:var(--soft);display:flex;flex-wrap:wrap;gap:4px 16px}.key i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px}
 #par label{display:grid;grid-template-columns:minmax(0,1fr) auto;font-size:15px}#par label input[type=range]{grid-column:1/-1;height:34px}#par output{font-weight:600;font-variant-numeric:tabular-nums}
-#par .sel{gap:6px;margin-top:8px}#par .sel select{grid-column:1/-1;width:100%}#par .ck{grid-template-columns:auto 1fr;gap:10px;align-items:center;min-height:44px}#par .ck input{width:20px;height:20px;accent-color:var(--acc)}
+#par .sel{gap:6px;margin-top:8px}#par .sel select{grid-column:1/-1;width:100%}#par .ck{grid-template-columns:auto 1fr}
 .bar{display:grid;grid-template-columns:minmax(0,130px) 1fr 44px;gap:10px;align-items:center;font-size:14px;margin-bottom:8px}.bar .steps{height:18px;margin:0}.bar b{font-weight:600;text-align:right}
 #log{list-style:none;margin:0;padding:0;font-size:14px}#log li{display:grid;grid-template-columns:78px 42px minmax(0,1fr);gap:8px;padding:7px 0;border-top:1px solid var(--line)}#log b{font-weight:600}
 #notes{color:var(--soft);font-size:15px;max-width:70ch;display:grid;gap:8px}
 </style>
 <main>
-<p id="lesson"></p>
+<div id="intro"><p id="lesson"></p><button id="edt" type="button">Editar una copia</button></div>
+<section id="edit" hidden><div class="top"><h2>Tu fábrica</h2><button id="eClose" type="button">Cerrar</button></div>
+<p>Cambia lo que quieras: la planta de arriba se actualiza sola. Se guarda en este navegador y no se envía a ningún sitio.</p>
+<form id="eForm" autocomplete="off"><div class="fs"><label class="wide">Nombre de la planta<input id="eTitle"></label><label class="wide">Productos, separados por comas<input id="eProducts"></label><label>Entra un lote cada (h)<input id="eEvery" inputmode="decimal"></label><label>Carretillas<input id="eFleet" inputmode="numeric"></label></div>
+<p id="eMsg" role="status"></p><div id="eSteps"></div></form>
+<div class="mv"><button id="eCopy" type="button">Copiar el archivo</button><button id="eDrop" type="button">Borrar mi planta</button></div>
+<details id="eIo"><summary>Cargar una planta desde un archivo</summary><label>Archivo .json<input id="eFile" type="file" accept=".json,application/json"></label><label>O pega su contenido<textarea id="eJson" rows="6" spellcheck="false"></textarea></label><button id="eLoad" type="button">Cargar</button><p>Es el mismo formato que usa el programa de Python: <code>python3 -m plantsim mi_planta.json</code></p></details></section>
 <section id="kpi" aria-label="Indicadores"></section>
 <section id="lot" hidden></section>
-<section id="levers"><div class="top"><div><h2>Qué mejoro primero</h2><p>Prueba cada mejora por separado, 12 veces, y las ordena por lo que recortan el plazo.</p></div><button id="try" type="button">Probar las mejoras</button></div><ul id="lev"></ul></section>
+<section id="levers"><h2>Qué mejoro primero</h2><p>Prueba cada mejora por separado, 12 veces, y las ordena por lo que recortan el plazo. La hoja de ruta aplica la mejor, vuelve a mirar y repite. Si dos ayudan casi lo mismo, elige la que no exige comprar.</p>
+<div class="mv"><button id="try" type="button">Probar las mejoras</button><button id="road" type="button">Hacer la hoja de ruta</button></div>
+<label class="ck"><input id="nobuy" type="checkbox">Solo mejoras sin comprar máquinas</label>
+<details><summary>Ponerle euros</summary><div class="fs"><label>Margen de un lote (€)<input id="mMargin" type="number" inputmode="decimal" min="0"></label><label>Coste de tener un lote un día en planta (€)<input id="mHold" type="number" inputmode="decimal" min="0"></label></div><p>Con tus números calcula el ahorro anual y, si añades lo que cuesta cada mejora, en cuánto se paga. Los efectos dudosos cuentan cero, y supone que puedes vender los lotes que salen de más.</p></details>
+<p id="prog" role="status" hidden></p><ul id="lev"></ul><ol id="map"></ol></section>
 <div class="two">
 <section><h2>Prueba cambios</h2><form id="par"></form><button id="rst" type="button">Volver al caso base</button></section>
 <div style="display:grid;gap:34px;align-content:start"><section><h2>Ocupación de cada recurso</h2><div id="util"></div>
@@ -66,13 +87,15 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 <p>Los tiempos, colas, cambios de producto, vehículos en uso e indicadores salen del motor (engine.js) y del archivo de cada planta. Los indicadores excluyen las semanas de arranque.</p>
 <p>Son dibujo: la forma de las máquinas, el tamaño ampliado de lotes y vehículos, los trayectos en vacío, el recorrido de tuberías y cintas y los camiones.</p>
 <p>La luz de cada máquina dice qué hace: verde trabaja, amarillo cambia de producto, rojo está averiada, azul en mantenimiento, marrón bloqueada y gris parada.</p>
-<p>Las mejoras se comparan con intervalos del 95 % y no tienen en cuenta el coste ni si son viables. Con tantas a la vez, alguna puede parecer buena por azar.</p>
+<p>Las mejoras se comparan con intervalos del 95 %. No tienen en cuenta si son viables, y el coste solo si lo escribes tú. Con tantas a la vez, alguna puede parecer buena por azar.</p>
 <p>Los indicadores de arriba son una sola réplica. Cambia la semilla antes de fiarte de una diferencia pequeña, sobre todo si cambias el orden de las colas, limitas los lotes o limitas el espacio: ahí el azar se reparte de otra forma. Las señales ERP son simuladas, no una integración SAP.</p></section>
 </main>
 <script>%%THREE%%</script>
 <script>%%ORBIT%%</script>
-<script>%%ENGINE%%
-const PLANTS=%%CONFIG%%;</script>
+<script id="engine">%%ENGINE%%</script>
+<script>const PLANTS=%%CONFIG%%;</script>
 <script>%%MACHINES%%</script>
+<script>%%LAB%%</script>
+<script>%%EDITOR%%</script>
 <script>%%APP%%</script>
 </body></html>

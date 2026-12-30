@@ -24,7 +24,7 @@ class UserError(Exception):
 
 # ---- config -------------------------------------------------------------------------------------------------------------
 
-LAYERS = ("note", "handshake", "handling", "transport", "quality", "process_values", "energy")   # keys read by the layers, not by Plant
+LAYERS = ("note", "handshake", "handling", "transport", "quality", "process_values", "energy", "economics")   # keys read by the layers, not by Plant
 _PLANT = {f.name for f in dataclasses.fields(Plant)}
 _STAGE = {f.name for f in dataclasses.fields(Stage)} - {"rack"}
 
@@ -119,7 +119,7 @@ class Ctx:
     """What an output may need: the plant, its simulated run, the raw config and the parsed options."""
 
     def __init__(self, plant, args):
-        self.plant, self.args, self.config = plant, args, args.config
+        self.plant, self.args, self.config, self.road = plant, args, args.config, None
 
     @cached_property
     def result(self):
@@ -230,6 +230,12 @@ def _(c, path):
     cfg = c.raw.get("process_values") or {}
     evs = process_values(c.plant, c.result, cfg)
     return evs, reduction(c.plant, evs, cfg)
+
+
+@log("--log-csv", "lot log as a MES would keep it (CSV), to try plantsim.lotlog")
+def _(c, path):
+    from .lotlog import write_log as write_csv
+    print(f"{write_csv(c.plant, c.result, path)} rows written to {path}")
 
 
 @log("--mqtt", "Sparkplug-style MQTT messages (a file, no broker)")
@@ -392,6 +398,35 @@ def _(c, path):
     for x in r["rows"][:5]:
         print(f"  {x['label']:<60} lead time {x['lead']['diff']:+.2f} d{'' if x['lead']['clear'] else ' (not clear)'}  throughput {x['thr']['diff']:+.2f}/week{'' if x['thr']['clear'] else ' (not clear)'}")
     return render_html(r)
+
+
+def _road(c):
+    from .levers import roadmap
+    if c.road:                                             # both pages asked for at once: one calculation
+        return c.road
+    if not 1 <= c.args.roadmap_steps <= 10:
+        raise UserError("--roadmap-steps must be between 1 and 10")
+    try:
+        r = roadmap(c.plant, c.seeds(8), c.args.roadmap_steps, {"add"} if c.args.no_buy else (), c.raw.get("economics"))
+    except ValueError as e:
+        raise UserError(str(e)) from None
+    for i, s in enumerate(r["steps"]):
+        print(f"  {i}. {s['label']:<60} {s['lead']:.2f} days  {s['thr']:.1f} lots/week")
+    c.road = r
+    return r
+
+
+@page("--roadmap-view", "road map: the best improvement, then the next best one with it in place, and so on", MANY,
+      Opt("--roadmap-steps", 5, "how many improvements at most"), Opt("--no-buy", False, "without adding machines or vehicles"))
+def _(c, path):
+    from .levers import render_roadmap
+    return render_roadmap(_road(c))
+
+
+@page("--report", "executive report in Spanish: what limits the plant, where the lead time goes, road map and assumptions", MANY)
+def _(c, path):
+    from .report import render_html
+    return render_html(c.plant, _road(c))
 
 
 @page("--sens-view", "one-at-a-time sensitivity (tornado)", MANY, Opt("--sens-pct", 0.2, "relative change low/high, 0.2 = -20%% and +20%%"))
@@ -679,6 +714,9 @@ def parser() -> argparse.ArgumentParser:
             g.add_argument(o.flag, metavar="FILE", help=o.help)
             for x in o.opts:
                 shown = "" if x.default is None else f" (default {x.default:.4g})" if isinstance(x.default, float) else f" (default {x.default})"
+                if isinstance(x.default, bool):
+                    g.add_argument(x.flag, action="store_true", help="    " + x.help)
+                    continue
                 g.add_argument(x.flag, default=x.default, type=x.type or (str if x.default is None else type(x.default)), metavar="X", help="    " + x.help + shown)
     return ap
 
@@ -719,6 +757,8 @@ def main(argv=None) -> int:
             if not path:
                 continue
             made = o.run(c, path)
+            if made is None:
+                continue                                   # the function wrote its own file
             if o.is_page:
                 html_page.write(path, made)
                 print(f"{o.flag[2:]} page written to {path}")

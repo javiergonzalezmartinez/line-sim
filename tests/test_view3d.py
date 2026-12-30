@@ -8,13 +8,23 @@ from plantsim.view3d import config, render
 class View3dTests(unittest.TestCase):
     def test_page_is_complete_and_offline(self):
         h = render(load("examples/pharma_flow.json"))
-        for k in ("THREE", "ORBIT", "MACHINES", "ENGINE", "CONFIG", "APP"):
+        for k in ("THREE", "ORBIT", "MACHINES", "ENGINE", "CONFIG", "LAB", "EDITOR", "APP"):
             self.assertFalse(f"%%{k}%%" in h, k)
         self.assertEqual(re.findall(r"<(?:script|link|img)[^>]+(?:src|href)=", h), [])
         self.assertTrue("default-src 'none'" in h)
         self.assertTrue("function simulate(P)" in h)
         self.assertFalse("module.exports={simulate" in h)
         self.assertTrue("no una integración SAP" in h)
+
+    def test_editor_and_road_map_are_in_the_page(self):
+        h = render(load("examples/automotive.json"))
+        for words in ('id="engine"', "function labPanel(app)", "function editor(app)", 'id="eSteps"', 'id="road"', "worker-src blob:"):
+            self.assertIn(words, h)
+        ids = re.findall(r'\bid="([\w-]+)"', h[:h.index('<script id="engine"')])
+        self.assertEqual(len(ids), len(set(ids)))
+        js = "".join(open(f"plantsim/view3d/{f}.js", encoding="utf-8").read() for f in ("lab", "editor", "app"))
+        made = set(ids) | {"engine", "ap", "no", "co", "back", "all"} | set(re.findall(r'id="([\w-]+?)(?:\$\{|")', js))
+        self.assertEqual([i for i in set(re.findall(r'\$\("([\w-]+)"\)', js)) if i not in made], [])
 
     def test_buffers_become_an_option(self):
         c = config(load("examples/pharma_buffers.json"))
@@ -29,7 +39,7 @@ class View3dTests(unittest.TestCase):
     def test_any_plant_and_several_in_one_page(self):
         names = ("pharma", "seed_scenario", "automotive", "food", "home_care")          # the first one has no floor plan at all
         h = render([load(f"examples/{n}.json") for n in names])
-        plants = json.loads(re.search(r"^const PLANTS=(.*);</script>$", h, flags=re.M).group(1).replace("<\\/", "</"))
+        plants = json.loads(re.search(r"^<script>const PLANTS=(.*);</script>$", h, flags=re.M).group(1).replace("<\\/", "</"))
         self.assertEqual(len(plants), len(names))
         for p in plants:
             rooms = {l["id"] for l in p["layout"]}

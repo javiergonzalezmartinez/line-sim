@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/javiergonzalezmartinez/line-sim/actions/workflows/tests.yml/badge.svg)](https://github.com/javiergonzalezmartinez/line-sim/actions/workflows/tests.yml)
 
-Discrete-event simulation of four fictitious factories, from the goods dock to shipping: pharma, automotive, food and home care. One JSON file describes a plant; the simulator produces an animated plant in 2D and 3D, an event log, KPIs, and about 50 analysis pages. Python standard library plus offline HTML files: nothing to install, no network, no paid services.
+Discrete-event simulation of four fictitious factories, from the goods dock to shipping: pharma, automotive, food and home care. One JSON file describes a plant; the simulator produces an animated plant in 2D and 3D, an event log, KPIs, and more than 50 analysis pages. Build your own plant on the page itself, or estimate one from a production log. Python standard library plus offline HTML files: nothing to install, no network, no paid services.
 
 Everything is **synthetic**: no real plant, company or personal data, and every number in the examples is **illustrative**. The "SAP-style" events are simulated, **not a real SAP integration**. This is a learning project.
 
@@ -20,6 +20,7 @@ Python 3.9 or later. From the repository folder:
     python3 -m plantsim examples/pharma_flow.json                                # summary on screen
     python3 -m plantsim examples/automotive.json --view3d plant3d.html           # 3D plant, open it in a browser
     python3 -m plantsim examples/food.json --levers-view levers.html             # what to improve first
+    python3 -m plantsim examples/pharma_flow.json --report informe.html          # executive report, in Spanish
     python3 -m plantsim examples/dashboard_demo.json --dashboard dashboard.html  # 2D plant with the digital-twin panel
     python3 -m plantsim.demo demo_out                                            # every page, with an index
 
@@ -30,6 +31,7 @@ Python 3.9 or later. From the repository folder:
 | Question | Command (after `python3 -m plantsim`) |
 |---|---|
 | What should I improve first? | `examples/home_care.json --levers-view levers.html` |
+| And after that, what next? | `examples/automotive.json --roadmap-view roadmap.html` |
 | Is scenario B really better than A, or is it noise? | `examples/whatif_a.json --whatif examples/whatif_b.json --whatif-view whatif.html` |
 | Which resource limits the plant, and how does it move over time? | `examples/whatif_a.json --bottleneck-view b.html --pareto-view p.html` |
 | Where do the machine hours go? | `examples/pharma_flow.json --kpis kpis.html --oee-view oee.html` |
@@ -53,6 +55,20 @@ The automotive plant: grouping the same part in the queues does almost as much a
 
 All of them: [gallery](docs/GALLERY.md).
 
+## Your own plant
+
+Three ways, from the easiest:
+
+1. **On the 3D page**, without touching a file: the button "+ Crear la mía" starts a plant from scratch or from a copy of a factory, with a card per step. It stays in the browser and can be saved as JSON for the commands above.
+2. **From a production log**: `python3 -m plantsim.lotlog log.csv --out my_plant.json --check fit.html` estimates stages, hours, machines, changeovers and shifts from a CSV with lot, stage, start and end (better with product and resource), and compares the simulated plant with the log. To try it with a known answer, `--log-csv log.csv` writes the log of any example.
+3. **By hand**, editing the JSON file described below.
+
+| | |
+|---|---|
+| ![Editor](docs/img/editor.png)<br>The editor on the 3D page | ![Report](docs/img/report.png)<br>The report in Spanish |
+
+Real production data stays on your computer: nothing is sent anywhere. Do not commit it to a public repository.
+
 ## The plant file
 
 `examples/pharma_flow.json`, `automotive.json`, `food.json` and `home_care.json` are the four factories. A stage looks like this:
@@ -62,7 +78,7 @@ All of them: [gallery](docs/GALLERY.md).
 
 - **Kinds**: `process` (machines or people), `move` (forklifts, usually a shared `pool`), `wait` (time only, or rack positions with `capacity`), `hold` (a share `p` of the lots is held, some rejected), `wave` (leaves at fixed hours).
 - **Calendar**: `window`, `workdays`, `breaks`. **Losses**: `changeover`, `breakdown_p` and `repair`, `retest_p`, `shortage_p`, `yield_min`, `pm_every_h`. **Space**: `buffer`. **Transport**: `vehicle` (`forklift`, `agv`, `pipe`, `conveyor`).
-- **Plant**: `release_every`, `products`, `horizon`, `warmup`, `seed`, `dispatch` (`fifo`, `same_product_first`, `edd`, `spt`, `cr`), `conwip`, `due_h`, `hours_factor`, `about` (title and names for the pages).
+- **Plant**: `release_every`, `products`, `horizon`, `warmup`, `seed`, `dispatch` (`fifo`, `same_product_first`, `edd`, `spt`, `cr`), `conwip`, `due_h`, `hours_factor`, `about` (title and names for the pages), `economics` (`margin_per_lot`, `holding_per_lot_day`, `costs`; only for the road map and the report).
 - **Drawing**: `machine` and `load` choose the shapes of the 3D view. Without them it guesses from the name.
 
 Every field is described where it is defined, in [`plantsim/model.py`](plantsim/model.py). A misspelled key is reported, not ignored.

@@ -6,7 +6,38 @@
   "lesson": "The machines are not the problem: batches wait for QC and QA to open. Open them day and night and the lead time falls by a third.",
   "es": {
    "title": "Farmacéutica: sólidos orales",
-   "lesson": "Las máquinas no son el problema: los lotes esperan a que abran QC y QA. Con ellos abiertos a todas horas, el plazo baja un tercio."
+   "lesson": "Las máquinas no son el problema: los lotes esperan a que abran QC y QA. Con ellos abiertos a todas horas, el plazo baja un tercio.",
+   "lot": "un lote de fabricación",
+   "names": {
+    "Unload at dock": "Descarga en muelle",
+    "Dock to warehouse": "Muelle a almacén",
+    "Quarantine (waiting for QC)": "Cuarentena",
+    "QC sampling + release": "Muestreo QC",
+    "Warehouse to dispensing": "Almacén a pesada",
+    "Dispensing": "Pesada",
+    "Dispensing to intermediate store": "Pesada a intermedio",
+    "Staging in intermediate store": "Espera en intermedio",
+    "Store to granulation": "Intermedio a granulación",
+    "Granulation + drying": "Granulación",
+    "Granulation to compression": "Granulación a compresión",
+    "Compression": "Compresión",
+    "Compression to coating": "Compresión a recubrimiento",
+    "Coating": "Recubrimiento",
+    "Coating to packaging": "Recubrimiento a envasado",
+    "Packaging": "Envasado",
+    "Packaging to finished-goods store": "Envasado a producto terminado",
+    "QC lab release testing": "Laboratorio QC",
+    "Deviation investigation (QA hold)": "Desviación QA",
+    "QA record review": "Revisión QA",
+    "Store to shipping": "Almacén a expedición",
+    "Dispatch": "Expedición",
+    "Forklifts": "Carretillas",
+    "Goods dock": "Muelle",
+    "Raw-material warehouse": "Materia prima",
+    "Intermediate store": "Intermedio",
+    "Finished-goods store (QC / QA hold)": "Terminado y QA",
+    "Shipping": "Expedición"
+   }
   }
  },
  "products": [

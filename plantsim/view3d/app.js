@@ -53,7 +53,7 @@ const allUnits = () => [...Object.values(fleet).flatMap(f => f.units), ...jobs.f
 function run() {
   P = params(G); R = simulate(P); assign(); if (!base) base = JSON.stringify(G) === JSON.stringify(DEF) ? R : simulate(params(DEF));
   vis = R.batches.filter(b => b.d > t0 && b.r < P.horizon); EV = buildEvents(P, R, t0, P.horizon, null); waves = [...new Set(vis.filter(b => !b.rej).map(b => b.d))].sort((a, b) => a - b);
-  if (sel != null && !vis.find(b => b.id === sel)) sel = null; kpis(); util(); if (scene) units3d(); lastLog = -1; lotKey = "";
+  if (sel != null && !vis.find(b => b.id === sel)) sel = null; kpis(); util(); strip(); if (scene) units3d(); lastLog = -1; lotKey = "";
 }
 function state(b, t) { if (t < b.r || t >= b.d) return null; let r = null; for (const x of b.t) { if (x[1] <= t) r = x; else break; } if (!r) return null; return { r, k: r[0], s: P.stages[r[0]], ph: t < r[2] ? "wait" : t < r[3] ? "proc" : "block" }; }
 const at = (a, t) => { let lo = 0, hi = a.length; while (lo < hi) { const m = lo + hi >> 1; a[m].s0 <= t ? lo = m + 1 : hi = m; } return lo - 1; };
@@ -89,12 +89,13 @@ function form() {
 let timer; $("par").onsubmit = e => e.preventDefault();
 $("par").oninput = e => {
   const id = e.target.id; if (id === "open" || id === "buf") G[id] = e.target.checked; else if (id === "rule") G.rule = e.target.value; else { const i = +id.slice(1), [g, k, , , , , u] = PAR[i], v = +e.target.value; if (g) G.sv[k] = v; else G[k] = v; $("o" + i).textContent = fmt(v, u); }
-  stale(); clearTimeout(timer); timer = setTimeout(run, 120);
+  LAB.stale(); clearTimeout(timer); timer = setTimeout(run, 120);
 };
-$("rst").onclick = () => { G = clone(DEF); form(); stale(); run(); };
+$("rst").onclick = () => { G = clone(DEF); changed(); };
+function changed() { form(); LAB.stale(); run(); }
 const DAY = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"], clk = (t, d = true) => { const m = Math.floor(t * 60 + 1e-6), h = Math.floor(m / 60); return DAY[Math.floor(h / 24) % 7] + " " + String(h % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0") + (d ? " · día " + (Math.floor(h / 24) + 1) : ""); };
 let lastLog = -1, lotKey = "";
-function log() { let lo = 0, hi = EV.length; while (lo < hi) { const m = lo + hi >> 1; EV[m].t <= T ? lo = m + 1 : hi = m; } if (lo === lastLog) return; lastLog = lo; $("log").innerHTML = EV.slice(Math.max(0, lo - 6), lo).reverse().map(e => `<li><span>${clk(e.t + t0, false)}</span><b>${e.kind}</b><span lang="en">${e.lot}: ${esc(e.detail)}</span></li>`).join("") || "<li>Aún no hay señales.</li>"; }
+function log() { let lo = 0, hi = EV.length; while (lo < hi) { const m = lo + hi >> 1; EV[m].t <= T ? lo = m + 1 : hi = m; } if (lo === lastLog) return; lastLog = lo; $("log").innerHTML = EV.slice(Math.max(0, lo - 6), lo).reverse().map(e => `<li><span>${clk(e.t + t0, false)}</span><b>${esc(e.kind)}</b><span lang="en">${esc(e.lot)}: ${esc(e.detail)}</span></li>`).join("") || "<li>Aún no hay señales.</li>"; }
 function lotCard() {
   const el = $("lot"); if (sel == null) { el.hidden = true; lotKey = ""; return; }
   const b = vis.find(x => x.id === sel), t = T + t0, st = state(b, t), key = sel + "|" + (st ? st.k + st.ph : t < b.r ? "pre" : "fin") + Math.floor(t * 4); if (key === lotKey) return; lotKey = key; el.hidden = false;
@@ -106,27 +107,12 @@ function lotCard() {
   $("lt").textContent = lotLabel(b.id) + " · " + (names[b.p] || "producto " + b.p); $("lw").textContent = where[0].toUpperCase() + where.slice(1); $("ls").innerHTML = parts; $("l1").innerHTML = `<i style="background:${GREEN}"></i>${n1(work)} h trabajando o en traslado`; $("l2").innerHTML = `<i style="background:${GREY}"></i>${n1(wait)} h esperando`;
 }
 
-// ---------- what to improve first: every candidate of engine.js, 12 seeds each, against the plant as it is now ----------
-const SEEDS = 12, T95 = 2.201; let trial = 0;                        // Student t, 97.5%, 11 degrees of freedom
-const LEVER = {
-  add: l => [`Añadir uno: ${es(l.at)}`, g => { g.sv[l.at] = (g.sv[l.at] || 1) + 1; }], setup: l => [`Cambio de producto a la mitad: ${es(l.at)}`, g => { g.mod["setup|" + l.at] = (g.mod["setup|" + l.at] || 1) / 2; }],
-  repair: l => [`Averías a la mitad: ${es(l.at)}`, g => { g.mod["repair|" + l.at] = (g.mod["repair|" + l.at] || 1) / 2; }], wait: l => [`Espera a la mitad: ${es(l.at)}`, g => { g.mod["wait|" + l.at] = (g.mod["wait|" + l.at] || 1) / 2; }],
-  hours24: () => ["Abrir a todas horas: " + BASE.stages.filter(s => s.window || (s.workdays != null && s.workdays < 7)).map(s => es(s.name)).join(", "), g => { g.open = true; }], rule: () => ["Colas: primero el mismo producto", g => { g.rule = "same_product_first"; }], buffer: () => ["Un hueco más entre etapas", g => { g.room++; }],
-};
-function stale() { trial++; $("lev").innerHTML = ""; $("try").disabled = false; $("try").textContent = "Probar las mejoras"; }
-$("try").onclick = () => {
-  const me = ++trial, now = params(G), list = [{ plant: now }, ...levers(clone(now)).filter(l => l.kind !== "add" || l.at in G.sv)], res = list.map(() => []), total = list.length * SEEDS; let i = 0; $("try").disabled = true; $("lev").innerHTML = "";
-  const step = () => {
-    if (me !== trial) return; const until = performance.now() + 24;
-    while (i < total && performance.now() < until) { const q = clone(list[i % list.length].plant); q.seed = G.seed + Math.floor(i / list.length); const r = simulate(q); res[i % list.length].push([r.leadDays, r.throughput]); i++; }
-    $("try").textContent = `Simulando ${i} de ${total}…`; if (i < total) { setTimeout(step, 0); return; }
-    const diff = (a, j) => { const d = a.map((x, n) => x[j] - res[0][n][j]), m = d.reduce((x, y) => x + y, 0) / SEEDS, h = T95 * Math.sqrt(d.reduce((x, y) => x + (y - m) ** 2, 0) / (SEEDS - 1) / SEEDS); return { m, h, clear: Math.abs(m) > h && Math.abs(m) > .005 }; };
-    const rows = list.slice(1).map((l, n) => { const [text, apply] = LEVER[l.kind](l); return { text, apply, lead: diff(res[n + 1], 0), thr: diff(res[n + 1], 1) }; }).sort((a, b) => a.lead.m - b.lead.m), good = rows.filter(r => (r.lead.clear && r.lead.m <= -.05) || (r.thr.clear && r.thr.m > 0)).slice(0, 7), top = Math.max(.01, ...good.map(r => Math.abs(r.lead.m)));
-    $("try").disabled = false; $("try").textContent = "Volver a probar";
-    $("lev").innerHTML = good.length ? good.map((r, n) => `<li><div><b>${esc(r.text)}</b><div class="steps"><i style="width:${r.lead.m < 0 ? 100 * -r.lead.m / top : 0}%;background:${GREEN}"></i></div><span>plazo ${sign(r.lead.m)} d${r.lead.clear ? "" : " (dudoso)"} · ${sign(r.thr.m)} lotes por semana${r.thr.clear ? "" : " (dudoso)"}</span></div><button type="button" id="ap${n}">Aplicar</button></li>`).join("") + `<li class="end">${rows.length > good.length ? `Las otras ${rows.length - good.length} no mejoran de forma clara. ` : ""}Al aplicar una, vuelve a probar: el siguiente freno será otro.</li>` : '<li class="end">Ninguna mejora por separado cambia algo de forma clara.</li>';
-    good.forEach((r, n) => { $("ap" + n).onclick = () => { r.apply(G); form(); stale(); run(); $("lev").innerHTML = `<li class="end">Aplicado: ${esc(r.text)}. Compara los indicadores de arriba con el caso base y vuelve a probar.</li>`; }; });
-  }; step();
-};
+// ---------- lots in the plant over time, now and in the base case ----------
+function strip() {
+  const N0 = 240, curve = r => { const d = new Float64Array(N0 + 2); r.batches.forEach(b => { const a = Math.max(0, Math.ceil(((b.e ?? b.r) - t0) / tmax * N0)), z = Math.min(N0 + 1, Math.ceil((b.d - t0) / tmax * N0)); if (a <= N0 && z > 0 && z > a) { d[a]++; d[z]--; } }); let c = 0; return Array.from({ length: N0 + 1 }, (_, i) => c += d[i]); };
+  const now = curve(R), was = R === base ? null : curve(base), top = Math.max(4, ...now, ...(was || [])), line = a => a.map((v, i) => `${i ? "L" : "M"}${(i / N0 * 1000).toFixed(1)} ${(40 - 36 * v / top).toFixed(1)}`).join("");
+  $("wipc").innerHTML = `<svg viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true"><path d="${line(now)}L1000 40L0 40Z" fill="currentColor" opacity=".16"/>${was ? `<path d="${line(was)}" fill="none" stroke="#8a8f99" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>` : ""}<path d="${line(now)}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><i id="wipp"></i><span>Lotes en planta, máximo ${top}${was ? "; discontinua, caso base" : ""}</span>`;
+}
 
 // ---------- scene ----------
 let scene, world, ren, cam3, cam2, c3, c2, sun, flat = false, themed = [], lab = [], mach = [], cars = {}, pool = {}, shown = [], trucksIn = [], truckOut = null;
@@ -250,7 +236,7 @@ function draw(now) {
   for (const k in pool) for (let i = pool[k].n; i < pool[k].list.length; i++) pool[k].list[i].visible = false;
   const D = P.stages.findIndex((s, k) => mach[k] && ["dock", "tanker"].includes(machineOf(s))); trucksIn.forEach((tr, j) => { const m = D < 0 ? null : mach[D][j]; if (!m) { tr.visible = false; return; } const r = room[roomOf(D)], a = jobs[D][j], i = at(a, t), c = a[i], n = a[i + 1]; let d = 99; if (c) d = t < c.out ? 0 : (t - c.out) * 80; if (n) d = Math.min(d, (n.s - t) * 80); tr.visible = d < 45; tr.position.set(r.x + r.truck * (r.w / 2 + 3.9 + d), 0, m.g.position.z); });
   if (truckOut) { const S = room[roomOf(P.stages.findIndex(s => s.kind === "wave"))], w = waves.find(x => x > t - .6); let d = 99; if (w != null) d = Math.max(0, t < w ? (w - t - .5) * 80 : (t - w) * 80); truckOut.visible = d < 60; truckOut.position.set(S.x + S.truck * (S.w / 2 + 3.9 + d), 0, S.z); }
-  $("clock").textContent = clk(t); if ($("wip").textContent != wip) $("wip").textContent = wip; const ft = out + " salidos desde el día " + (Math.floor(t0 / 24) + 1); if ($("fin").textContent !== ft) $("fin").textContent = ft; if (document.activeElement !== $("tl") || play) $("tl").value = T;
+  $("clock").textContent = clk(t); if ($("wip").textContent != wip) $("wip").textContent = wip; const ft = out + " salidos desde el día " + (Math.floor(t0 / 24) + 1); if ($("fin").textContent !== ft) $("fin").textContent = ft; if (document.activeElement !== $("tl") || play) $("tl").value = T; $("wipp").style.left = 100 * T / tmax + "%";
   const cam = flat ? cam2 : cam3, ctl = flat ? c2 : c3; if (sel != null) { const o = shown.find(o => o.id === sel); if (o) { const dl = new THREE.Vector3(o.x, 0, o.z).sub(ctl.target); dl.y = 0; dl.multiplyScalar(.12); ctl.target.add(dl); cam.position.add(dl); } }
   ctl.update(); ren.render(scene, cam);
   const W = $("stage").clientWidth, H = $("stage").clientHeight, put = [];
@@ -268,13 +254,20 @@ function loop(now) {
   draw(now); requestAnimationFrame(loop);
 }
 const setPlay = p => { play = p; $("pp").textContent = p ? "Pausa" : "Iniciar"; }; $("pp").onclick = () => setPlay(!play); $("tl").oninput = e => { T = +e.target.value; setPlay(false); };
-function texts() { $("name").textContent = title(BASE); $("lesson").textContent = about.lesson || ""; $("lesson").hidden = !about.lesson; $("lotis").textContent = about.lot ? `Un lote es ${about.lot}. ` : ""; $("tl").max = tmax; document.querySelectorAll("#tabs button").forEach((b, i) => b.setAttribute("aria-pressed", i === N)); }
-function show(i, saved) { choose(i); if (saved) G = { ...clone(DEF), ...saved.G, sv: { ...DEF.sv, ...saved.G.sv }, mod: saved.G.mod || {} }; T = saved ? saved.T : Math.min(150, tmax / 3); stale(); texts(); if (scene) build(); units3d.sig = ""; run(); form(); if (scene && init.sized) home(); }
+function texts() { $("name").textContent = title(BASE); $("lesson").textContent = about.lesson || ""; $("lesson").hidden = !about.lesson; $("lotis").textContent = about.lot ? `Un lote es ${about.lot}. ` : ""; $("tl").max = tmax; $("kind").textContent = BASE.mine ? "Es tu planta: los datos son los que tú has puesto. " : "Planta ficticia, datos ilustrativos. "; $("edt").textContent = BASE.mine ? "Seguir editando" : "Editar una copia"; PLANTS.forEach((_, i) => { const b = $("t" + i); if (b) b.setAttribute("aria-pressed", i === N); }); }
+function show(i, saved, keep) { choose(i); if (saved) G = { ...clone(DEF), ...saved.G, sv: { ...DEF.sv, ...saved.G.sv }, mod: saved.G.mod || {} }; T = saved ? saved.T : keep ? Math.min(T, tmax) : Math.min(150, tmax / 3); texts(); if (scene) build(); units3d.sig = ""; run(); LAB[keep ? "stale" : "reset"](); form(); if (scene && init.sized && !keep) home(); }
+function tabs() {
+  $("tabs").innerHTML = PLANTS.map((p, i) => `<button type="button" id="t${i}">${esc(title(p).split(":")[0])}</button>`).join("") + '<button type="button" id="tnew">+ Crear la mía</button>'; PLANTS.forEach((p, i) => { $("t" + i).onclick = () => { if (i !== N) { show(i); EDIT.close(); } }; });
+  $("tnew").hidden = PLANTS.some(p => p.mine); $("tnew").onclick = () => EDIT.blank(); texts();
+}
+// Everything lab.js and editor.js need from here
+const app = { $, esc, es, n1, sign, clone, clamp, title, params, changed, show, tabs, machines: MACHINES, get G() { return G; }, get BASE() { return BASE; }, get N() { return N; }, get R() { return R; } };
+let LAB = { stale() {}, reset() {} }, EDIT = { close() {}, get() { return null; } };
 function start(s) {
-  $("tabs").hidden = PLANTS.length < 2; $("tabs").innerHTML = PLANTS.map((p, i) => `<button type="button" id="t${i}">${esc(title(p).split(":")[0])}</button>`).join(""); PLANTS.forEach((p, i) => { $("t" + i).onclick = () => { if (i !== N) show(i); }; });
-  const ok = s && s.G && PLANTS[s.i || 0]; if (ok && s.sp) $("sp").value = s.sp; setPlay(play); show(ok ? s.i || 0 : 0, ok ? s : null);
+  LAB = labPanel(app); choose(0); EDIT = editor(app); const mine = (s && s.mine) || EDIT.stored(); if (mine && EDIT.valid(mine)) PLANTS.push(mine);
+  const ok = s && s.G && PLANTS[s.i || 0]; if (ok && s.sp) $("sp").value = s.sp; setPlay(play); show(ok ? s.i || 0 : 0, ok ? s : null); tabs();
   try { init(); build(); units3d(); $("msg").remove(); requestAnimationFrame(loop); } catch (e) { console.error(e); scene = null; $("msg").textContent = "Este navegador no ha podido abrir la vista 3D (WebGL). Los indicadores y los cambios de abajo siguen funcionando."; }
 }
-self.claude?.hot?.snapshot?.(() => ({ i: N, G, T, sp: $("sp").value })); self.claude?.hot?.ready ? self.claude.hot.ready(start) : start(self.claude?.hot?.data);   // only when shown as a Claude artifact; offline it just starts
+self.claude?.hot?.snapshot?.(() => ({ i: N, G, T, sp: $("sp").value, mine: PLANTS.find(p => p.mine) || null })); self.claude?.hot?.ready ? self.claude.hot.ready(start) : start(self.claude?.hot?.data);   // only when shown as a Claude artifact; offline it just starts
 self.__sim = { get s() { return { jobs, fleet, R, P, G, T, N, shown }; }, set T(v) { T = v; }, follow, run, setPlay, show, units: allUnits };
 }

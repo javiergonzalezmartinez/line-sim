@@ -1,6 +1,6 @@
 # line-sim en español
 
-Simulador de cuatro fábricas **ficticias**, del muelle de entrada a la expedición: farmacéutica, automoción, alimentación y detergentes. Un archivo JSON describe cada planta; el simulador genera la planta animada en 2D y 3D, un registro de eventos, KPIs y unas 50 páginas de análisis. No hay que instalar nada: solo Python 3.9 o posterior y un navegador.
+Simulador de cuatro fábricas **ficticias**, del muelle de entrada a la expedición: farmacéutica, automoción, alimentación y detergentes. Un archivo JSON describe cada planta; el simulador genera la planta animada en 2D y 3D, un registro de eventos, KPIs y más de 50 páginas de análisis. Puedes crear tu propia planta en la misma página o sacarla de un histórico de producción. No hay que instalar nada: solo Python 3.9 o posterior y un navegador.
 
 Todos los datos son inventados y los números de los ejemplos son ilustrativos. Los eventos «tipo SAP» son simulados, no una integración real.
 
@@ -11,6 +11,7 @@ Desde la carpeta del repositorio:
     python3 -m plantsim examples/pharma_flow.json                         # resumen en pantalla
     python3 -m plantsim examples/automotive.json --view3d plant3d.html    # planta en 3D (en español)
     python3 -m plantsim examples/home_care.json --levers-view mejoras.html # qué mejorar primero
+    python3 -m plantsim examples/automotive.json --report informe.html    # informe ejecutivo para imprimir
     python3 -m plantsim examples/pharma_flow.json --view plant.html       # planta en 2D
     python3 -m plantsim.demo demo_out                                     # todas las páginas, con índice
 
@@ -34,14 +35,27 @@ Son procesos genéricos con nombres y números inventados. No representan a ning
 ## Para qué sirve
 
 - **Saber qué mejorar primero**: prueba cada mejora por separado con varias réplicas y las ordena, con `--levers-view` o con el botón de la página 3D.
+- **Hacer la hoja de ruta**: aplica la mejor mejora, vuelve a mirar y repite, con `--roadmap-view` o en la página 3D. Con tus importes calcula también el valor anual y en cuánto se paga.
 - **Comparar dos escenarios** con intervalos de confianza, para saber si la mejora es real o azar: `--whatif` y `--whatif-view`.
 - **Encontrar el cuello de botella** y ver cómo se mueve: `--bottleneck-view`, `--pareto-view`, `--oee-view`.
 - **Decidir reglas**: orden de las colas, límite de lotes en planta (CONWIP), frecuencia de mantenimiento preventivo.
 - **Estudiar fallos** (FME-001 a FME-030): cuánto cuestan y qué evita cada control.
 
-## Cambiar la planta
+## Tu propia planta
 
-Copia la que más se parezca y edita las etapas (`stages`): `servers` son las máquinas, `hours` las horas por lote, `changeover` el cambio de producto y `breakdown_p` la probabilidad de avería por lote. Si escribes mal un nombre, el programa te avisa.
+**En la página 3D, sin tocar archivos.** Pulsa «+ Crear la mía», o «Editar una copia» en cualquiera de las cuatro. Cada paso es una ficha: qué es, cuántas máquinas, cuántas horas, cambio de producto, averías, horario. Se guarda en ese navegador, y puedes copiarla como archivo para usarla con el resto de opciones.
+
+**Desde un histórico de producción.** Con un CSV que tenga lote, etapa, inicio y fin (mejor si también trae producto y máquina):
+
+    python3 -m plantsim.lotlog historico.csv --out mi_planta.json --check ajuste.html
+
+Estima las etapas, las horas, las máquinas, los cambios de producto y los turnos, simula la planta y te dice cuánto se parece al histórico. Es un punto de partida para hablar con la planta, no un modelo validado. Para probarlo sin datos propios, `--log-csv` escribe el histórico de cualquier ejemplo:
+
+    python3 -m plantsim examples/home_care.json --log-csv historico.csv
+
+Todo se queda en tu ordenador. No subas datos reales a un repositorio público.
+
+**A mano.** Copia la que más se parezca y edita las etapas (`stages`): `servers` son las máquinas, `hours` las horas por lote, `changeover` el cambio de producto y `breakdown_p` la probabilidad de avería por lote. Si escribes mal un nombre, el programa te avisa.
 
 ## Más información (en inglés)
 

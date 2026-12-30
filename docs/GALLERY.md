@@ -4,6 +4,7 @@ Screenshots of the real output with illustrative numbers. `python3 -m plantsim.d
 
 | | |
 |---|---|
+| ![Editor](img/editor.png)<br>**Plant editor** on the 3D page | ![Report](img/report.png)<br>**Executive report** in Spanish, with the road map |
 | ![Live dashboard](img/m19_dashboard.png)<br>**Live dashboard**: animated plant + twin layer on one clock | ![Canonical event log](img/m11_events.png)<br>**Canonical event log** of one lot |
 | ![State machines](img/m12_fsm.png)<br>**State machines** with state hashes | ![Signals](img/m13_signals.png)<br>**Machine signals** timeline |
 | ![KPIs](img/m14_kpis.png)<br>**KPIs from the event log** | ![Handshakes](img/m15_handshakes.png)<br>**Interface handshakes**: retries, timeouts |

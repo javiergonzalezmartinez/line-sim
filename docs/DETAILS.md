@@ -99,6 +99,27 @@ Takes the plant and tries every single improvement on its own: one more machine,
 
 It is the first step of the theory of constraints with numbers attached: find what limits the flow, relieve it, look again. Read it with care: costs and feasibility are not modelled (a fermentation cannot be halved), with 15 candidates one can look clear by chance, and two improvements together are not the sum of both. Check the winner with `--whatif` and more seeds.
 
+### Road map, money and report
+
+`python3 -m plantsim examples/automotive.json --roadmap-view roadmap.html` repeats that search: it applies the best clear improvement, looks again with it in place, and stops after `--roadmap-steps` (5) or when nothing else is clear. An improvement without a new machine goes first if it gives at least 85% of the best effect; `--no-buy` leaves the purchases out. It is greedy, so it misses a pair that only helps together.
+
+Nothing is said about money until the config has the amounts. They are yours, no example has them:
+
+    "economics": {"margin_per_lot": 900, "holding_per_lot_day": 6, "costs": {"setup|Stamping": 8000, "rule|": 5000}}
+
+Value per year = clear extra lots x 52 x margin + clear reduction of lots in the plant x 365 x holding cost (lots in the plant = throughput x lead time, Little's law). It assumes that every extra lot is sold. The keys of `costs` are kind and stage: `add`, `setup`, `repair`, `wait` with a stage or pool; `rule|`, `buffer|`, `hours24|` alone.
+
+`--report informe.html` puts it on one printable page in Spanish: what limits the plant, the road map, where the hours of a lot go (work, queue, planned wait, transport, blocked; they add up to the lead time) and the load of each resource.
+
+## A plant from a production log
+
+    python3 -m plantsim examples/home_care.json --log-csv log.csv
+    python3 -m plantsim.lotlog log.csv --out my_plant.json --check fit.html
+
+The log is one row per lot and step: lot, stage, start and end, and if possible product and resource; English or Spanish column names, ISO or Spanish dates, or plain hours. The method and its limits are in the docstring of `plantsim/lotlog.py`. Tested against plants whose answer is known: from the logs of the automotive, home-care and pharma plants it gives back every number of machines and every changeover within 10%. The lead time of the simulated plant was 5% to 12% short for pharma and food, up to 25% long for home care, and 25% to 40% long for automotive, which runs very close to its limit; throughput was within about 6%.
+
+What it cannot see: breakdowns inside the recorded time, priorities, people, material, transport times. Over 30% of gap in lead time or throughput, it says that the fit is poor.
+
 ## Whole-plant model (plantsim)
 Batch flow of a fictitious oral-solid-dose plant, warehouse receipt to dispatch: receipt and quarantine, QC sampling and release (day shift), dispensing, granulation, compression, coating, packaging, QC lab release (retests), QA record review, dispatch waves. Changeover and cleaning when the product changes, breakdowns, working calendars.
 
@@ -115,7 +136,9 @@ Use `examples/pharma_flow.json` for the material flow (dock, warehouse quarantin
 
 One offline HTML file (page text in Spanish) on the same `engine.js` as the 2D view: orbit and zoom, a 2D plan button, tap a lot to follow it, and live parameters compared with the base case. three.js r128 (MIT, in `plantsim/vendor`) is inlined. It draws any plant: rooms, aisles and doors come from the layout, the machines from the key `machine` of each stage (or a guess from its name), the look of the lots from `load`. `--view3d-with b.json,c.json` puts more plants in the same page.
 
-The light of each machine comes from the simulation: working, changeover, breakdown, preventive maintenance, blocked or idle. Tanks take the colour of the product they hold. The button "Qué mejoro primero" runs the candidates of `--levers-view` in the browser with 12 seeds each; a result can be applied and the search repeated, which shows how the limit moves to the next resource.
+The light of each machine comes from the simulation: working, changeover, breakdown, preventive maintenance, blocked or idle. Tanks take the colour of the product they hold. The section "Qué mejoro primero" runs the candidates of `--levers-view` in the browser with 12 seeds each, in the background; a result can be applied, or ruled out as impossible, and the search repeated. "Hacer la hoja de ruta" does it up to five times. With your own amounts it adds the yearly value and the payback.
+
+The editor ("+ Crear la mía", or "Editar una copia" on any plant) builds a plant with a card per step; the floor plan is drawn automatically. It is kept in the browser (localStorage) and can be copied as JSON, which the Python commands accept, or loaded from a file.
 
 Drawing only, not modelled: machine shapes, enlarged lots and vehicles, trucks, empty trips, and the path of pipes and conveyors (their time is the `hours` of the stage).
 
