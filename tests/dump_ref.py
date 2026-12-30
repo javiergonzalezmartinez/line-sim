@@ -29,6 +29,11 @@ FEATURES = {
     "buffers of 0 and 1": dict(buffer=(0, 1)),
     "a one-off stop": dict(stop=(400.25, 50)),
     "a one-off stop with buffers, maintenance and cards": dict(stop=(300.5, 30), buffer=(1, 2), pm=(80, 4), conwip=9),
+    "lots enter in shifts, with a lunch break": dict(release={"window": [6, 22], "workdays": 5, "breaks": [[13, 14.5]]}, release_every=9.25),
+    "a list of orders, earliest due date first": dict(dispatch="edd", arrivals=[[5 * i % 400, "ABC"[i * 7 % 3], 900 - 11 * i % 300] for i in range(60)]),
+    "a list of orders, first in first out": dict(arrivals=[[5 * i % 400, "ABC"[i * 7 % 3]] for i in range(60)]),
+    "people in shifts": dict(crew=(2, {"shifts": [[6, 14, 4], [14, 22, 3], [22, 6, 2]], "workdays": 6})),
+    "half a person per machine, with buffers and cards": dict(crew=(.5, {"shifts": [[7, 19, 1]], "workdays": 5}), buffer=(1, 2), conwip=8, dispatch="same_product_first"),
     "everything at once": dict(dispatch="same_product_first", dispatch_max_wait_h=100, conwip=9, pm=(80, 4), buffer=(1, 2), hours_factor={"A": 1.1, "B": 0.9, "C": 1.0}),
 }
 
@@ -37,7 +42,9 @@ def feature_plant(o):
     import dataclasses
     o = dict(o)
     p = load("examples/dispatch_fifo.json")
-    pm, buf, stop = o.pop("pm", None), o.pop("buffer", None), o.pop("stop", None)
+    pm, buf, stop, crew = o.pop("pm", None), o.pop("buffer", None), o.pop("stop", None), o.pop("crew", None)
+    if crew:
+        o["crews"] = {"People": crew[1]}
     stages = []
     for k, s in enumerate(p.stages):
         c = dict(cv=0, breakdown_p=0, retest_p=0, **({"p": 0} if s.kind == "hold" else {}))
@@ -47,16 +54,19 @@ def feature_plant(o):
             c.update(buffer=buf[k % 2])
         if stop and s.kind == "process":
             c.update(stop=stop)
+        if crew and s.kind == "process":
+            c.update(crew="People", crew_n=crew[0])
         stages.append(dataclasses.replace(s, **c))
     return dataclasses.replace(p, stages=stages, horizon=1200, **o)
 
 
 def features():
+    from plantsim.levers import nominal_loads
     out = []
     for name, o in FEATURES.items():
         p = feature_plant(o); r = simulate(p)
         out.append({"name": name, "config": to_config(p), "done": [b.done for b in r.batches], "bottleneck": r.bottleneck, "lt": r.mean_lead_time_days,
-                    "setup": [s.setup for s in r.stats], "pm": [s.pm for s in r.stats], "blocked": [s.blocked for s in r.stats], "wait": [s.wait for s in r.stats]})
+                    "setup": [s.setup for s in r.stats], "pm": [s.pm for s in r.stats], "blocked": [s.blocked for s in r.stats], "wait": [s.wait for s in r.stats], "crews": r.crews, "loads": nominal_loads(p)})
     return out
 
 

@@ -29,7 +29,7 @@ import html as H
 import math
 from typing import Dict, List, Optional
 
-from .model import simulate
+from .model import crew_hours, release_rate, simulate
 from .whatif import mean_ci, metrics
 
 THR, LEAD = "Throughput (batches/week)", "Mean lead time (days)"
@@ -43,17 +43,24 @@ def _open_share(s) -> float:
 def nominal_loads(plant) -> Dict[str, Dict[str, float]]:
     """{resource: {process, setup, repair, total}} from the config alone. A shared pool is one resource."""
     out: Dict[str, Dict[str, float]] = {}
+    people: Dict[str, Dict[str, float]] = {}
+    rate = release_rate(plant)
     for s in plant.stages:
         if s.kind not in ("process", "move"):
             continue
-        cap = s.servers * plant.release_every * _open_share(s)
+        cap = s.servers / rate * _open_share(s)
         row = out.setdefault(s.pool or s.name, {"process": 0.0, "setup": 0.0, "repair": 0.0, "total": 0.0})
         mean = sum(plant.mean_hours(s, p) for p in plant.products) / len(plant.products)
         parts = {"process": mean / cap, "setup": (s.changeover if len(set(plant.products)) > 1 else 0.0) / cap, "repair": s.breakdown_p * s.repair / cap}
         for k, v in parts.items():
             row[k] += v
         row["total"] += sum(parts.values())
-    return out
+        if s.crew:                                             # hours of people per hour of the week against the people there are on average
+            who, f = people.setdefault(s.crew, {"process": 0.0, "setup": 0.0, "repair": 0.0, "total": 0.0}), cap * rate * s.crew_n / (crew_hours(plant.crews[s.crew], 0, 168) / 168)
+            for k, v in parts.items():
+                who[k] += v * f
+            who["total"] += sum(parts.values()) * f
+    return {**out, **people}
 
 
 def levers(plant) -> List[dict]:
@@ -64,8 +71,11 @@ def levers(plant) -> List[dict]:
         out.append({"kind": kind, "at": at, "label": label, "plant": dataclasses.replace(plant, stages=[change(s) for s in S], **k)})
 
     only = lambda name, **k: (lambda s: dataclasses.replace(s, **k) if s.name == name else s)
+    for name, c in (plant.crews or {}).items():
+        if loads.get(name, {"total": 0})["total"] >= 0.5:
+            add("add", name, f"One more person in every shift: {name}", lambda s: s, crews={**plant.crews, name: {**c, "shifts": [[a, b, k + 1] for a, b, k in c["shifts"]]}})
     for name, ld in loads.items():
-        if ld["total"] >= 0.5:
+        if ld["total"] >= 0.5 and name not in (plant.crews or {}):
             n = next(s.servers for s in S if (s.pool or s.name) == name) + 1
             add("add", name, f"One more: {name} ({n - 1} to {n})",
                 lambda s, name=name, n=n: s if (s.pool or s.name) != name else dataclasses.replace(s, servers=n, **({"capacity": n} if s.rack else {})))

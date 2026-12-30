@@ -94,6 +94,8 @@ for (const f of ref.features) test('same lots at the same time as Python: ' + f.
   f.done.forEach((d, i) => near(j.batches[i].d, d, `lot ${i}`));
   near(j.leadDays, f.lt, 'lead time'); assert.strictEqual(j.bottleneck, f.bottleneck);
   for (const key of ['setup', 'pm', 'blocked', 'wait']) f[key].forEach((v, k) => near(j.stats[k][key], v, `${key} of stage ${k}`));
+  for (const c in f.crews) { near(j.crews[c].used, f.crews[c].used, 'hours of people'); near(j.crews[c].there, f.crews[c].there, 'people there'); }
+  const L = nominalLoads(f.config); assert.deepStrictEqual(Object.keys(L), Object.keys(f.loads)); for (const k in L) near(L[k].total, f.loads[k].total, 'load of ' + k);
 });
 
 test('wear, maintenance and yield: means over 30 seeds agree with Python', () => {

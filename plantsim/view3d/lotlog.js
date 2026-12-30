@@ -1,6 +1,7 @@
 // From a lot log (CSV, or rows pasted from a spreadsheet) to a plant. Same method as plantsim/lotlog.py, where it is explained; tests/engine.test.js compares both.
 const LOTLOG = (() => {
-  const COLUMNS = { lot: ["lot", "lote", "batch", "order", "orden"], stage: ["stage", "etapa", "paso", "operation", "operacion", "step", "fase"], start: ["start", "inicio", "comienzo"], end: ["end", "fin", "final"], product: ["product", "producto", "material", "sku"], resource: ["resource", "recurso", "maquina", "machine", "line", "linea", "equipo", "puesto"] }, CLOCK = ["hora", "time"], NEEDED = ["lot", "stage", "start", "end"];
+  if (typeof require === "function" && typeof releaseCalendar === "undefined") Object.assign(globalThis, require("../engine.js"));      // in Node; in the page engine.js is already there
+  const COLUMNS = { lot: ["lot", "lote", "batch", "order", "orden", "case", "trace", "serie", "serial"], stage: ["stage", "etapa", "paso", "operation", "operacion", "step", "fase", "station", "estacion", "activity", "actividad", "process", "proceso"], start: ["start", "inicio", "comienzo"], end: ["end", "fin", "final", "complete", "finish"], product: ["product", "producto", "material", "sku", "articulo"], resource: ["resource", "recurso", "maquina", "machine", "line", "linea", "equipo", "puesto", "worker", "operario", "operator", "operador"] }, CLOCK = ["hora", "time"], NEEDED = ["lot", "stage", "start", "end"];
   const ASK = { lot: "lote", stage: "etapa", start: "inicio", end: "fin" }, fail = t => { throw new Error(t); }, h1 = x => x.toFixed(1).replace(".", ",");
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length, sorted = a => [...a].sort((x, y) => x - y), q = (a, p) => { const s = sorted(a); return s[Math.min(s.length - 1, Math.trunc(p * s.length))]; };
   const median = a => { const s = sorted(a), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }, pstdev = a => { const m = mean(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length); };
@@ -21,23 +22,30 @@ const LOTLOG = (() => {
   }
   function columns(header) {                                        // {field: column, -1, or [date column, time column]}
     const names = header.map(plain), words = names.map(h => h.split(/[^\p{L}\p{N}]+/u)), has = (w, list) => w.some(x => list.includes(x)), at = {};
-    for (const k in COLUMNS) { const one = COLUMNS[k].find(a => names.includes(a)); if (one) { at[k] = names.indexOf(one); continue; } const cols = words.map((w, i) => i).filter(i => has(words[i], COLUMNS[k])); at[k] = cols.length ? cols[0] : -1; if (k === "start" || k === "end") { const day = cols.find(i => !has(words[i], CLOCK)), clock = cols.find(i => has(words[i], CLOCK)); if (day != null && clock != null) at[k] = [day, clock]; } }
+    for (const k in COLUMNS) { const one = COLUMNS[k].find(a => names.includes(a)); if (one) { at[k] = names.indexOf(one); continue; } const cols = COLUMNS[k].flatMap(a => words.map((w, i) => i).filter(i => words[i].includes(a))); at[k] = cols.length ? cols[0] : -1; if (k === "start" || k === "end") { const day = cols.find(i => !has(words[i], CLOCK)), clock = cols.find(i => has(words[i], CLOCK)); if (day != null && clock != null) at[k] = [day, clock]; } }
     return at;
   }
-  function read(text) {
-    text = text.replace(/^\ufeff/, ""); const head = text.split("\n", 15).join(""), count = c => head.split(c).length, sep = [",", ";", "\t"].reduce((a, b) => (count(b) > count(a) ? b : a)); return fromRows(cells(text, sep));
+  // pick: {field: column number, or -1} for what the visitor chose; without it the columns are guessed from their names
+  function read(text, pick) {
+    text = text.replace(/^\ufeff/, ""); const sep = separator(text); return fromRows(cells(text, sep), pick);
   }
+  // For the visitor to choose: the names in the header and what was guessed. The header is the first row with the needed columns, or else with four cells or more
+  function heads(text) { text = text.replace(/^\ufeff/, ""); const rows = cells(text.split("\n", 40).join("\n"), separator(text)); let h = header(rows); if (h < 0) h = Math.max(0, rows.slice(0, 15).findIndex(r => r.filter(c => c.trim()).length >= 4)); return { names: rows[h] || [], at: columns(rows[h] || []), row: h, found: header(rows) >= 0 }; }
   const header = rows => rows.slice(0, 15).findIndex(r => { const at = columns(r); return NEEDED.every(k => at[k] !== -1); });     // it may be under a title
-  function fromRows(rows) {
-    const h = header(rows); if (h < 0) { const at = columns(rows[0] || []), k = NEEDED.find(k => at[k] === -1) || "lot"; fail(`Falta la columna «${ASK[k]}». Una fila tiene que llevar los nombres: lote, etapa, inicio, fin y, si puedes, producto y máquina.`); }
-    const at = columns(rows[h]), out = [], seen = new Set(), last = Math.max(...NEEDED.flatMap(k => at[k]));
+  function separator(text) { const head = text.split("\n", 15).join(""), count = c => head.split(c).length; return [",", ";", "\t"].reduce((a, b) => (count(b) > count(a) ? b : a)); }
+  function fromRows(rows, pick) {
+    const h = pick ? pick.row : header(rows); if (pick) { const k = NEEDED.find(k => pick.at[k] == null || pick.at[k] === -1); if (k) fail(`Elige qué columna es «${ASK[k]}».`); }
+    if (h < 0) { const at = columns(rows[0] || []), k = NEEDED.find(k => at[k] === -1) || "lot"; fail(`Falta la columna «${ASK[k]}». Una fila tiene que llevar los nombres: lote, etapa, inicio, fin y, si puedes, producto y máquina.`); }
+    const at = pick ? pick.at : columns(rows[h]), out = [], seen = new Set(), last = Math.max(...NEEDED.flatMap(k => at[k]));
     rows.slice(h + 1).forEach((r, i) => {
       const key = r.join("\u0001"), n = i + h + 2; if (!r.some(c => c.trim()) || seen.has(key)) return; seen.add(key); if (r.length <= last) fail(`Fila ${n}: faltan columnas.`);
       const cell = j => (r[j] || "").trim(), get = k => (Array.isArray(at[k]) ? (cell(at[k][0]).includes(":") ? cell(at[k][0]) : cell(at[k][0]) + " " + cell(at[k][1])) : at[k] < 0 ? "" : cell(at[k])), e = { lot: get("lot"), stage: get("stage"), start: time(get("start")), end: time(get("end")), product: get("product") || "A", resource: get("resource") };
       if (!e.lot || !e.stage) fail(`Fila ${n}: el lote y la etapa no pueden ir vacíos.`); for (const k of ["start", "end"]) if (Number.isNaN(e[k])) fail(`Fila ${n}: «${get(k).trim()}» no es una fecha con hora. Sirve 01/03/2026 08:30.`); if (e.end < e.start) fail(`Fila ${n}: termina antes de empezar.`); out.push(e);
     });
-    if (new Set(out.map(e => e.lot)).size < 10) fail("Hacen falta al menos 10 lotes."); return out;
+    if (new Set(out.map(e => e.lot)).size < 10) fail("Hacen falta al menos 10 lotes."); return joined(out);
   }
+  // Consecutive rows of a lot in the same stage and resource (the small operations of one station) become one
+  function joined(rows) { const last = new Map(), out = []; for (const e of [...rows].sort((a, b) => a.start - b.start || a.end - b.end)) { const p = last.get(e.lot); if (p && p.stage === e.stage && p.resource === e.resource) p.end = Math.max(p.end, e.end); else { last.set(e.lot, e); out.push(e); } } return out; }
 
   // ---- .xlsx: a zip of XML files. Same reader as plantsim/xlsx.py. Returns [sheet][row][column] as text, with dates as 2026-03-01 08:30:00
   const inflate = async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer()), DATES = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56, 57, 58]), LIMIT = 8e7;
@@ -80,6 +88,17 @@ const LOTLOG = (() => {
     const hours = starts.map(t => Math.floor(mod(t, 24))), a = Math.min(...hours), b = Math.max(...hours) + 1, night = waits.filter(([x, y]) => div(y, 24) > div(x, 24) || (mod(y, 24) < a + 1 && mod(x, 24) < a)).length, weekend = waits.filter(([x, y]) => div(y, 168) > div(x, 168) || work <= mod(div(x, 24), 7)).length;
     return [b - a <= 20 && night >= 5 ? [a, b] : null, weekend >= 2 ? work : 7];
   }
+  // Names that take part in any stretch of consecutive lots: all of them for machines side by side, fewer for people who relieve each other
+  function turnsOf(rows, names) { const xs = [...rows].sort((a, b) => a.start - b.start).map(e => e.resource), k = 3 * names; if (names < 2 || xs.length < 4 * k) return names; const n = []; for (let i = 0; i + k <= xs.length; i += k) n.push(new Set(xs.slice(i, i + k)).size); return q(n, .5); }
+  // Lots in work at the same time, leaving out levels that hold for less than 2% of the working time
+  function together(rows) { const marks = [...rows.map(e => [e.start, 1]), ...rows.map(e => [e.end, -1])].sort((a, b) => a[0] - b[0] || a[1] - b[1]), at = []; let now = 0, last = marks[0][0]; for (const [t, d] of marks) { for (let l = 1; l <= now; l++) at[l] = (at[l] || 0) + t - last; now += d; last = t; } return Math.max(1, ...at.map((h, l) => (h >= .02 * at[1] ? l : 0)).filter(Boolean)); }
+  // The hours when lots enter, as plant.release, or null when they enter at any time
+  function entry(starts) {
+    const n = starts.length; if (n < 60 || starts[n - 1] - starts[0] < 96) return null; const usual = median(starts.slice(1).map((b, i) => b - starts[i])), used = sorted([...new Set(starts.map(t => Math.trunc(mod(t, 24) * 4)))]);
+    const gaps = used.slice(1).map((b, i) => [used[i] + 1, b]).filter(([a, b]) => b > a), last = [used[used.length - 1] + 1, 96 + used[0]], shut = [...gaps, last].filter(([a, b]) => (b - a) / 4 >= Math.max(.5, 3 * usual) && n * (b - a) / 96 >= 8); if (!shut.length) return null;
+    const out = {}, night = shut.find(g => g[1] >= 96), breaks = shut.filter(g => g[1] < 96).map(([a, b]) => [a / 4, b / 4]); if (night) out.window = [(night[1] - 96) / 4, night[0] / 4]; if (breaks.length) out.breaks = breaks;
+    const days = new Set(starts.map(t => mod(div(t, 24), 7))); let work = 7; while (work > 1 && !days.has(work - 1)) work--; if (work < 7 && starts[n - 1] - starts[0] >= 24 * 13) out.workdays = work; return out;
+  }
   function changeover(rows, arrive, closes) {
     const queued = [[], []], rest = [[], []], waits = [[], []], few = g => Math.min(g[0].length, g[1].length);
     for (const [a, b] of pairs(rows)) { const t = arrive.get(id(b)); if (t == null || (closes && div(a.end, 24) !== div(b.start, 24))) continue; const k = a.product !== b.product ? 1 : 0; (t <= a.end ? queued : rest)[k].push(b.start - Math.max(t, a.end)); if (b.start - a.end > 1) waits[k].push(b.start - t); }
@@ -96,13 +115,13 @@ const LOTLOG = (() => {
     [...position.keys()].sort((a, b) => place.get(a) - place.get(b) || (a < b ? -1 : 1)).forEach(name => {
       const es = rows.filter(e => e.stage === name), dur = es.map(e => e.end - e.start), m = mean(dur), seen = new Set(es.map(e => e.lot)), share = [...seen].filter(l => whole.has(l)).length / whole.size, [open, days] = windowOf(es.map(e => e.start), es.filter(e => arrive.has(id(e))).map(e => [arrive.get(id(e)), e.start])), res = new Set(es.map(e => e.resource).filter(Boolean));
       let peak = 0, now = 0; [...es.map(e => [e.start, 1]), ...es.map(e => [e.end, -1])].sort((a, b) => a[0] - b[0] || a[1] - b[1]).forEach(([, d]) => { now += d; peak = Math.max(peak, now); });
-      const servers = Math.max(1, res.size || peak), change = changeover(es, arrive, !!open), idle = planned(es, arrive, change), before = "Espera antes de " + name;
+      const turns = res.size ? turnsOf(es, res.size) : 0, servers = res.size && turns < res.size ? Math.max(1, turns, together(es)) : Math.max(1, res.size || peak), change = changeover(es, arrive, !!open), idle = planned(es, arrive, change), before = "Espera antes de " + name; if (res.size && turns < res.size) notes.push(`${name}: ${res.size} nombres que se turnan, ${servers} a la vez. Cuento ${servers}, no ${res.size}.`);
       if (share >= .5 && !open && days === 7) {
         const mixed = shuffled(es, arrive);
         if (idle.length >= 15) { if (q(idle, .1) > 1) { const lo = median(idle), sd = (q(idle, .75) - q(idle, .25)) / 1.35; stages.push({ name: before, kind: "wait", hours: round(lo, 2), cv: round(Math.min(1, sd / lo), 3) }); notes.push(`${name}: los lotes esperan unas ${h1(lo)} h aunque la máquina esté libre. Lo tomo como una espera prevista.`); } }
         else if (mixed && mixed[0] > 1) { stages.push({ name: before, kind: "wait", hours: round(mixed[0], 2), cv: round(Math.min(1, mixed[1] / mixed[0]), 3) }); notes.push(`${name}: siempre hay cola, pero los lotes no entran en el orden en que llegan. Lo tomo como una espera de unas ${h1(mixed[0])} h que cambia de un lote a otro; también podría ser una regla de prioridad.`); }
       }
-      const s = { name, kind: "process", hours: round(m, 3), cv: m > 0 ? round(pstdev(dur) / m, 3) : 0 };
+      const s = { name, kind: "process", hours: round(m, 5), cv: m > 0 ? round(pstdev(dur) / m, 3) : 0 };
       if (share < .5) { s.kind = "hold"; s.p = round(share, 3); notes.push(`${name}: solo pasa el ${Math.round(100 * share)} % de los lotes. Lo tomo como un control que retiene.`); }
       else {
         s.servers = servers; if (!res.size && servers > 12) { s.kind = "wait"; delete s.servers; notes.push(`${name}: hasta ${servers} lotes a la vez y sin máquina indicada. Lo tomo como una espera.`); } if (change > .05) s.changeover = round(change, 2);
@@ -111,9 +130,13 @@ const LOTLOG = (() => {
       if (open) s.window = open; if (days < 7) s.workdays = days; stages.push(s);
     });
     if (!rows.some(e => e.resource)) notes.push("El histórico no dice qué máquina hizo cada lote, así que no puedo separar los cambios de producto ni las esperas previstas de las colas.");
-    const count = [...group(all.map(xs => xs[0].product), x => x)].map(([p, v]) => [p, v.length]), few = Math.min(...count.map(c => c[1])), products = count.sort((a, b) => b[1] - a[1]).flatMap(([p, n]) => Array(Math.max(1, Math.min(6, Math.round(n / few)))).fill(p)), every = span / Math.max(1, first.length - 1);
+    const count = [...group(all.map(xs => xs[0].product), x => x)].map(([p, v]) => [p, v.length]), few = Math.min(...count.map(c => c[1])), products = count.sort((a, b) => b[1] - a[1]).flatMap(([p, n]) => Array(Math.max(1, Math.min(6, Math.round(n / few)))).fill(p)), every = span / Math.max(1, first.length - 1), enter = entry(first); let pace = every;
+    if (enter) {
+      const cal = releaseCalendar({ release: enter }), end = first[first.length - 1], h = x => String(Math.floor(x)).padStart(2, "0") + ":" + String(Math.round(x % 1 * 60)).padStart(2, "0"); let t = first[0], hours = 0; while (t < end) { const e = Math.min(openUntil(t, cal), end); hours += e - t; t = nextOpen(Math.max(e, t + 1e-6), cal); } pace = hours / Math.max(1, first.length - 1);
+      notes.push("Los lotes solo entran " + [enter.window ? `de ${h(enter.window[0])} a ${h(enter.window[1])}` : "", enter.breaks ? `con parón de ${enter.breaks.map(([a, b]) => `${h(a)} a ${h(b)}`).join(" y de ")}` : "", enter.workdays ? `${enter.workdays} días a la semana` : ""].filter(Boolean).join(", ") + ".");
+    }
     const leads = all.filter(xs => whole.has(xs[0].lot)).sort((a, b) => a[0].start - b[0].start).map(xs => xs[xs.length - 1].end - xs[0].start), third = Math.floor(leads.length / 3); if (mean(leads.slice(-third)) > 1.5 * mean(leads.slice(0, third))) notes.push("El plazo crece a lo largo del histórico: entraba más de lo que la planta podía hacer, así que comparar plazos no es del todo justo.");
-    return { note: "Estimada desde un histórico con line-sim. Es un punto de partida, no un modelo validado.", about: { title: "Planta desde un histórico", es: { title: "Planta desde un histórico" } }, stages, products, release_every: round(Math.max(every, 1e-3), 3), horizon: 24 * 7 * (every < 12 ? 10 : 20), warmup: 336, seed: 1, _route: [begins, ends], _estimates: notes };
+    return { note: "Estimada desde un histórico con line-sim. Es un punto de partida, no un modelo validado.", about: { title: "Planta desde un histórico", es: { title: "Planta desde un histórico" } }, stages, products, release_every: round(Math.max(pace, 1e-4), 5), ...(enter ? { release: enter } : {}), horizon: every < .2 ? 336 : every < 12 ? 1680 : 3360, warmup: every < .2 ? 168 : 336, seed: 1, _route: [begins, ends], _estimates: notes };
   }
   // Lead time (days) and lots a week in the log: only lots with the whole route, first and last tenth left out
   function stats(rows, cfg) {
@@ -126,6 +149,6 @@ const LOTLOG = (() => {
     r.batches.forEach(b => b.t.forEach(x => { const s = P.stages[x[0]]; if (x[2] >= P.warmup && x[2] <= P.horizon && ((s.kind === "process" && s.capacity == null) || (s.kind === "hold" && x[3] > x[2]))) out.push([x[2], b.id, x[0], [`L${String(b.id).padStart(5, "0")}`, name(b.p), name(s.name), s.kind === "process" ? `${name(s.name)} ${(x[5] || 0) + 1}` : "", when(x[2]), when(x[3])]]); }));
     return [["lote", "producto", "etapa", "maquina", "inicio", "fin"], ...out.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map(x => x[3])].map(x => x.map(cell).join(";")).join("\n") + "\n";
   }
-  return { read, fit, stats, write, sheets, book };
+  return { read, heads, fit, stats, write, sheets, book, COLUMNS };
 })();
 if (typeof module !== "undefined") module.exports = LOTLOG;
