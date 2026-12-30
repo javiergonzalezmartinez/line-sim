@@ -150,7 +150,7 @@ def usage():
 def orders():
     """A list of orders through a plant without randomness: what plantsim.orders says of each plan."""
     from plantsim.orders import forecast, read_orders
-    path = "tests/data/orders.csv"
+    path = "examples/orders.csv"
     p, rows = calm("automotive"), read_orders(path)
     with open(path, encoding="utf-8") as f:
         text = f.read()

@@ -50,7 +50,7 @@ class View3dTests(unittest.TestCase):
         with open("plantsim/view3d/machines.js", encoding="utf-8") as f:
             js = f.read()
         shapes = set(re.findall(r"^  (\w+)\(g(?:, c)?\) \{", js, flags=re.M)) | set(re.findall(r"^  (\w+)\(\) \{", js, flags=re.M))
-        for f in sorted(os.listdir("examples")):
+        for f in sorted(x for x in os.listdir("examples") if x.endswith(".json")):
             for s in json.loads(read("examples/" + f)).get("stages", []):
                 for key in ("machine", "load"):
                     if key in s:

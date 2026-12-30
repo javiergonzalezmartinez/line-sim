@@ -28,7 +28,7 @@ packages = ["linesim", "plantsim", "plantsim.view3d", "plantsim.vendor", "plants
 "plantsim.view3d" = ["*.js", "page.html"]
 "plantsim.vendor" = ["*"]
 "plantsim.spec" = ["*.json"]
-"plantsim.examples" = ["*.json"]
+"plantsim.examples" = ["*.json", "*.csv"]
 
 [tool.ruff]
 line-length = 200

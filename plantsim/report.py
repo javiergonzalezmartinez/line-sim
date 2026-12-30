@@ -109,11 +109,13 @@ def render_html(plant, road: Dict) -> str:
     steps = "".join(f"<tr><td><b>{f'{i}. ' if i else ''}{H.escape(label(s))}</b>{'<br><small>plazo ' + ci(s['d_lead']) + ' días<br>lotes por semana ' + ci(s['d_thr']) + '</small>' if i else ''}</td><td>{_bar(s['lead'] / max(x['lead'] for x in road['steps']))}</td><td class=r>{num(s['lead'])}</td><td class=r>{num(s['thr'])}</td><td class=m>{H.escape(es(s['busiest']))}</td>{money(s)}</tr>" for i, s in enumerate(road["steps"]))
     warm = "sin contar la primera" if round(plant.warmup / 168) == 1 else f"sin contar las {num(plant.warmup / 168, 0)} primeras" if plant.warmup else "desde la primera"
     open_ = [s for s in plant.stages if s.window or s.workdays < 7]
-    facts = [f"Entra {H.escape(ab.get('lot') or 'un lote')} cada {num(plant.release_every)} horas; productos en rotación: {H.escape(', '.join(es(p) for p in dict.fromkeys(plant.products)))}.",
+    facts = [f"Entra {H.escape(ab.get('lot') or 'un lote')} cada {num(plant.release_every)} horas{' de horario' if plant.release else ''}; productos en rotación: {H.escape(', '.join(es(p) for p in dict.fromkeys(plant.products)))}.",
              f"Se simulan {num(plant.horizon / 168, 0)} semanas, {warm}, y {road['n']} repeticiones por cada caso. Entre corchetes, el intervalo del 95 %.",
              "La carga es aritmética sobre los datos (trabajo + un cambio por lote + averías), no simulación. Por encima del 100 % solo da abasto si se agrupan lotes del mismo producto."]
     if open_:
         facts.append("No abren a todas horas: " + H.escape(", ".join(es(s.name) for s in open_)) + ".")
+    for name, c in (plant.crews or {}).items():
+        facts.append(f"{H.escape(es(name))}: " + "; ".join(f"{n:g} de {a:g} a {b:g} h" for a, b, n in c["shifts"]) + (f", {c['workdays']} días a la semana" if c.get("workdays", 7) < 7 else "") + ". Fuera de turno, el trabajo espera.")
     facts.append("Dinero: valor anual = lotes de más × margen + lotes menos dentro de la planta × coste de tenerlos, con los importes puestos en el archivo. Los efectos dudosos cuentan cero y se supone que todo lo que se fabrica de más se vende." if econ
                  else "No hay importes en el archivo, así que no se habla de dinero. Se añaden con la clave economics.")
     facts.append("No se ha comprobado si cada mejora es posible en la práctica (un enfriamiento puede ser física) ni si dos mejoras se estorban o solo sirven juntas.")
