@@ -26,7 +26,7 @@ def active_periods(plant, res) -> Dict[str, List[Tuple[float, float]]]:
     for k, sg in enumerate(plant.stages):
         if sg.kind != "process":
             continue
-        iv = sorted((s, e) for b in res.batches for (i, a, s, e) in b.trace if i == k and e > s)
+        iv = sorted((s, e) for b in res.batches for (i, a, s, e, _leave) in b.trace if i == k and e > s)
         merged: List[List[float]] = []
         for s, e in iv:
             if merged and s <= merged[-1][1] + 1e-9:

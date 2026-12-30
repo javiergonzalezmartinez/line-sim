@@ -13,7 +13,7 @@ Not modelled in these views: shift calendars on the axis, calendar dates, setup/
 from __future__ import annotations
 
 import html as H
-from typing import Dict, List
+from typing import Dict
 
 KIND_COL = {"process": "#00857c", "move": "#4c6ef5", "wait": "#c98a00", "hold": "#c0392b", "wave": "#845ef7"}
 
@@ -27,7 +27,7 @@ def heatmap(plant, res, buckets: int = 12) -> Dict:
             continue
         occ = [0.0] * buckets
         for b in res.batches:
-            for (i, arr, s, e) in b.trace:
+            for (i, arr, s, e, _leave) in b.trace:
                 if i != k:
                     continue
                 for j in range(buckets):
@@ -51,7 +51,6 @@ def flow(plant, res) -> Dict:
     total = len(res.batches)
     rejected_at, unfinished_at = {k: 0 for k in idx}, {k: 0 for k in idx}
     finished = 0
-    last_k = idx[-1]
     for b in res.batches:
         if b.done is not None and not b.rejected:
             finished += 1
@@ -65,7 +64,7 @@ def flow(plant, res) -> Dict:
 
 def gantt(plant, res, n: int = 8) -> Dict:
     lots = [b for b in res.batches if b.done is not None and not b.rejected][:n]
-    return {"lots": [{"id": b.id, "product": b.product, "bars": [{"stage": plant.stages[i].name, "kind": plant.stages[i].kind, "arrive": a, "start": s, "end": e} for (i, a, s, e) in b.trace]} for b in lots]}
+    return {"lots": [{"id": b.id, "product": b.product, "bars": [{"stage": plant.stages[i].name, "kind": plant.stages[i].kind, "arrive": a, "start": s, "end": e} for (i, a, s, e, _leave) in b.trace]} for b in lots]}
 
 
 def _heat_col(u):

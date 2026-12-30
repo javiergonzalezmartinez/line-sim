@@ -9,7 +9,6 @@ The view shows the first `days` days of the measurement window. Not modelled: sh
 """
 from __future__ import annotations
 
-import heapq
 from typing import Dict, List
 
 KIND = "#00857c"
@@ -37,7 +36,7 @@ def build(plant, res, days: float = 14.0) -> Dict:
             continue
         runs, waits = [], []
         for b in res.batches:
-            for (i, a, s, e) in b.trace:
+            for (i, a, s, e, _leave) in b.trace:
                 if i == k:
                     runs.append((s, e))
                     if s - a > 1e-9:

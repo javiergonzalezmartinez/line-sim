@@ -3,8 +3,13 @@
 Generic public process knowledge only. Time is in hours from Monday 00:00.
 Each batch visits the stages in order. A stage has N parallel resources. A resource can have a
 working calendar (days/hours), changeover+cleaning time when the product changes, a chance of a
-breakdown per batch, and a QC-style retest chance. There are NO finite buffers between stages
-(batches wait in unlimited queues unless a stage declares `buffer`, which switches to the event-driven engine with blocking) and no shift handovers or material shortages.
+breakdown per batch, and a QC-style retest chance.
+
+Two engines share the same stage semantics:
+  * `simulate_fifo`: unlimited first-come first-served queues in front of every stage.
+  * `simulate_des`: event-driven, needed for finite buffers with blocking, queue rules, CONWIP, preventive maintenance,
+    per-product process times and synchronised random streams.
+`simulate` picks the second one only when the plant uses one of those features.
 """
 from __future__ import annotations
 
@@ -44,6 +49,7 @@ class Stage:
     shortage_p: float = 0.0         # process stages: chance that the material for a lot is not there when its turn comes (the resource then waits, idle, not counted as working)
     shortage_hours: float = 0.0     # mean wait for the missing material (h)
     events: Optional[list] = None   # signal/transaction templates for the event layer (used by the browser view)
+    rack: bool = field(default=False, repr=False)   # set by Plant: a "wait" stage with a `capacity`, simulated as a process stage. Not for configs
 
 
 @dataclass
@@ -68,6 +74,13 @@ class Plant:
     def __post_init__(self):
         if not self.stages or not self.products:
             raise ValueError("need stages and products")
+        if self.warmup < 0 or self.horizon <= self.warmup:
+            raise ValueError("horizon must be longer than warmup, and warmup must be >= 0")
+        seen = set()
+        for s in self.stages:
+            if s.name in seen:                             # results, events and pages identify a stage by its name
+                raise ValueError(f"stage names must be unique: {s.name!r} appears twice")
+            seen.add(s.name)
         if self.dispatch not in ("fifo", "same_product_first", "edd", "spt", "cr"):
             raise ValueError("dispatch must be fifo, same_product_first, edd, spt or cr")
         if self.dispatch in ("edd", "cr") and self.due_h is None:
@@ -88,10 +101,22 @@ class Plant:
         if self.release_every <= 0:
             raise ValueError("release_every must be > 0")
         for s in self.stages:
-            if s.capacity is not None:
+            if s.capacity is not None and not s.rack:      # a stage already converted (dataclasses.replace, another seed) stays as it is
                 if s.kind != "wait" or s.capacity < 1:
                     raise ValueError(f"{s.name}: capacity must be >= 1 and only applies to wait stages")
-                s.kind, s.servers = "process", s.capacity
+                s.kind, s.servers, s.rack = "process", s.capacity, True
+            for f in ("breakdown_p", "p", "reject_p"):
+                if not 0 <= getattr(s, f) <= 1:
+                    raise ValueError(f"{s.name}: {f} must be 0..1")
+            if not 0 <= s.retest_p < 1:
+                raise ValueError(f"{s.name}: retest_p must be >= 0 and < 1 (at 1 the step would repeat forever)")
+            for f in ("hours", "cv", "changeover", "repair", "pm_hours", "wear_per_100h"):
+                if getattr(s, f) < 0:
+                    raise ValueError(f"{s.name}: {f} must be >= 0")
+            if not 1 <= s.workdays <= 7:
+                raise ValueError(f"{s.name}: workdays must be 1..7")
+            if s.window is not None and not 0 <= s.window[0] < s.window[1] <= 24:
+                raise ValueError(f"{s.name}: window must satisfy 0 <= open < close <= 24")
             if not 0 <= s.shortage_p <= 1 or s.shortage_hours < 0 or (s.shortage_p > 0 and s.kind != "process"):
                 raise ValueError(f"{s.name}: shortage_p must be 0..1, shortage_hours >= 0, and only applies to process stages")
             if s.servers < 1:
@@ -123,9 +148,13 @@ class Plant:
     def factor(self, product) -> float:
         return 1.0 if self.hours_factor is None else self.hours_factor[product]
 
+    def mean_hours(self, s: Stage, product) -> float:
+        """Mean time of one lot of `product` at a stage: `hours_factor` scales process stages only, not moves or rack positions."""
+        return s.hours * self.factor(product) if s.kind == "process" and not s.rack else s.hours
+
     def remaining_work(self, k, product) -> float:
         """Nominal process hours still to do from stage k on (process stages only; no queues, changeovers, moves or waits)."""
-        return sum(s.hours for s in self.stages[k:] if s.kind == "process") * self.factor(product)
+        return sum(self.mean_hours(s, product) for s in self.stages[k:] if s.kind == "process" and not s.rack)
 
     def due_date(self, b) -> float:
         d = self.due_h[b.product] if isinstance(self.due_h, dict) else self.due_h
@@ -151,13 +180,17 @@ class Batch:
     entered: Optional[float] = None   # time the lot entered the plant (differs from `released` only with conwip)
     rejected: bool = False
     waits: Dict[str, float] = field(default_factory=dict)
-    trace: list = field(default_factory=list)   # (stage index, arrive, start, end)
+    # One record per visited stage: (stage index, arrive, start, end, leave). Both engines write the five fields.
+    # `start` is after any changeover, maintenance or material wait; `leave` is later than `end` only when the next buffer was full.
+    trace: list = field(default_factory=list)
 
 
 @dataclass
 class StageStat:
     name: str
     servers: int
+    kind: str = "process"
+    pool: Optional[str] = None
     busy: float = 0.0
     setup: float = 0.0
     repair: float = 0.0
@@ -216,15 +249,22 @@ class Result:
             out[name] = sum(st.busy + st.repair for _, st in sts) / (n * self.window)
         return out
 
+    def resource_loads(self) -> Dict[str, float]:
+        """Occupied share (process + setup + repair) of every real resource: each process stage, each shared pool, each move stage of its own.
+        Holds, waits and waves only delay a lot and have no resource that could run out, so they are not listed."""
+        out: Dict[str, float] = {}
+        for st in self.stats:
+            if st.kind in ("process", "move"):
+                key = st.pool or st.name
+                out[key] = out.get(key, 0.0) + sum(self.utilisation(st).values())
+        return out
+
     @property
     def bottleneck(self) -> str:
-        best, name = -1.0, ""
-        for st in self.stats:
-            u = self.utilisation(st)
-            tot = u["process"] + u["setup"] + u["repair"]
-            if tot > best:
-                best, name = tot, st.name
-        return name
+        """The resource with the highest occupied share. On a tie (e.g. two saturated stages at 100%) the first one in the flow."""
+        loads = self.resource_loads()
+        top = max(loads.values(), default=0.0)
+        return next((name for name, v in loads.items() if v >= top - 1e-9), "")
 
 
 def _yield_low(rng, s) -> bool:
@@ -288,9 +328,10 @@ def _next_wave(t: float, waves: List[float]) -> float:
 
 
 def simulate(plant: Plant) -> Result:
-    if plant.dispatch in ("edd", "spt", "cr") or plant.hours_factor is not None or plant.conwip is not None or plant.sync_streams or any(s.buffer is not None or s.pm_every_h for s in plant.stages):
-        return simulate_des(plant)
-    return simulate_fifo(plant)
+    """Run the plant with the engine its features need (see the module docstring)."""
+    needs_des = (plant.dispatch != "fifo" or plant.hours_factor is not None or plant.conwip is not None or plant.sync_streams
+                 or any(s.buffer is not None or s.pm_every_h for s in plant.stages))
+    return simulate_des(plant) if needs_des else simulate_fifo(plant)
 
 
 def simulate_fifo(plant: Plant) -> Result:
@@ -298,7 +339,7 @@ def simulate_fifo(plant: Plant) -> Result:
     keys = [s.pool or k for k, s in enumerate(plant.stages)]
     free = {key: [0.0] * plant.stages[keys.index(key)].servers for key in keys}
     last = {key: [None] * plant.stages[keys.index(key)].servers for key in keys}
-    stats = [StageStat(s.name, s.servers) for s in plant.stages]
+    stats = [StageStat(s.name, s.servers, s.kind, s.pool) for s in plant.stages]
     w0, w1 = plant.warmup, plant.horizon
     batches: List[Batch] = []
     heap: list = []
@@ -332,14 +373,13 @@ def simulate_fifo(plant: Plant) -> Result:
             pstart = start
             if rng.random() < s.reject_p:
                 b.rejected = True
-            if True:
-                b.waits[s.name] = wait
-                b.trace.append((k, at, pstart, end))
-                if w0 <= at < w1:
-                    st.wait += wait
-                    st.batches += 1
-                    st.max_queue_wait = max(st.max_queue_wait, wait)
-                    credit("busy", st, start, end)
+            b.waits[s.name] = wait
+            b.trace.append((k, at, pstart, end, end))
+            if w0 <= at < w1:
+                st.wait += wait
+                st.batches += 1
+                st.max_queue_wait = max(st.max_queue_wait, wait)
+                credit("busy", st, start, end)
             if b.rejected or k + 1 >= len(plant.stages):
                 b.done = end
             else:
@@ -391,7 +431,7 @@ def simulate_fifo(plant: Plant) -> Result:
             end = cur
             free[key][j] = end
         b.waits[s.name] = wait
-        b.trace.append((k, at, pstart, end))
+        b.trace.append((k, at, pstart, end, end))
         if w0 <= at < w1:
             st.wait += wait
             st.batches += 1
@@ -430,7 +470,8 @@ def simulate_des(plant: Plant) -> Result:
     for k, key in enumerate(keys):
         if S[k].kind in ("process", "move") and key not in units:
             units[key] = [{"state": "idle", "last": None, "batch": None, "free_at": 0.0, "k": None} for _ in range(S[k].servers)]
-    stats = [StageStat(s.name, s.servers) for s in S]
+    served = {key: [k for k in range(n) if keys[k] == key and S[k].kind in ("process", "move")] for key in units}
+    stats = [StageStat(s.name, s.servers, s.kind, s.pool) for s in S]
     w0, w1 = plant.warmup, plant.horizon
     batches: List[Batch] = []
     queue = [[] for _ in S]            # (enqueue time, batch id)
@@ -507,7 +548,7 @@ def simulate_des(plant: Plant) -> Result:
 
     def dispatch(key, now):
         us = units[key]
-        ks = [k for k in range(n) if keys[k] == key and S[k].kind in ("process", "move")]
+        ks = served[key]
         while True:
             idle = [u for u in us if u["state"] == "idle"]
             if not idle:
@@ -537,7 +578,7 @@ def simulate_des(plant: Plant) -> Result:
             if plant.dispatch == "edd":                    # earliest due date first (Suri, UCSB notes: EDD minimises maximum lateness on one machine)
                 pos = min(range(len(queue[k])), key=lambda j: (plant.due_date(batches[queue[k][j][1]]), queue[k][j][0]))
             elif plant.dispatch == "spt":                  # shortest processing time at this stage first
-                pos = min(range(len(queue[k])), key=lambda j: (S[k].hours * plant.factor(batches[queue[k][j][1]].product), queue[k][j][0]))
+                pos = min(range(len(queue[k])), key=lambda j: (plant.mean_hours(S[k], batches[queue[k][j][1]].product), queue[k][j][0]))
             elif plant.dispatch == "cr":                   # smallest critical ratio first: (due - now) / remaining nominal work
                 pos = min(range(len(queue[k])), key=lambda j: ((plant.due_date(batches[queue[k][j][1]]) - now) / max(plant.remaining_work(k, batches[queue[k][j][1]].product), 1e-9), queue[k][j][0]))
             _, i = queue[k].pop(pos)
@@ -561,7 +602,7 @@ def simulate_des(plant: Plant) -> Result:
                     stats[k].short_hours += m
                 cur += m
             rec[2] = cur
-            dur = _gamma(rs(i, k, "dur"), s.hours * plant.factor(b.product), s.cv)
+            dur = _gamma(rs(i, k, "dur"), plant.mean_hours(s, b.product), s.cv)
             while True:
                 credit("busy", k, cur, cur + dur)
                 cur += dur
@@ -574,7 +615,7 @@ def simulate_des(plant: Plant) -> Result:
                 if low and w0 <= cur < w1:
                     stats[k].low_yield += 1
                 if low or (s.retest_p and rs(i, k, "retest").random() < s.retest_p):
-                    dur = _gamma(rs(i, k, "dur"), s.hours * plant.factor(b.product), s.cv)
+                    dur = _gamma(rs(i, k, "dur"), plant.mean_hours(s, b.product), s.cv)
                     if w0 <= cur < w1:
                         stats[k].reruns += 1
                     stats[k].rerun_hours += max(0.0, min(cur + dur, w1) - max(cur, w0))

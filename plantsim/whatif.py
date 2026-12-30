@@ -16,7 +16,6 @@ Not modelled: common random numbers across structures, multiple-comparison corre
 from __future__ import annotations
 
 import dataclasses
-import json
 import math
 from typing import Dict, List
 
@@ -89,7 +88,7 @@ def mean_ci(xs: List[float], conf: float = 0.95):
 
 
 def metrics(plant, res) -> Dict[str, float]:
-    util = max(sum(res.utilisation(st).values()) for st in res.stats)
+    util = max(res.resource_loads().values(), default=0.0)
     m = {"Throughput (batches/week)": res.throughput_per_week, "Mean lead time (days)": res.mean_lead_time_days,
             "Rejected lots (window)": float(res.rejected), "Busiest stage utilisation": util,
             "Blocked resource-hours": sum(st.blocked for st in res.stats),
@@ -134,7 +133,7 @@ def compare(plant_a, plant_b, n: int = 20) -> Dict:
         raise ValueError("need at least 2 replications")
     ra, rb = replicate(plant_a, n), replicate(plant_b, n)
     rows = {}
-    for k in ra[0]:
+    for k in (k for k in ra[0] if k in rb[0]):          # e.g. tardiness exists only when a scenario has due dates: compare what both have
         xa, xb = [r[k] for r in ra], [r[k] for r in rb]
         d = [b - a for a, b in zip(xa, xb)]
         ma, la, ha, _ = mean_ci(xa)

@@ -28,8 +28,8 @@ def oee(plant, res) -> List[Dict]:
     n = {k: 0 for k in idx}
     rej = {k: 0 for k in idx}
     for b in res.batches:
-        ks = [i for (i, a, s, e) in b.trace if i in idx]
-        for (i, a, s, e) in b.trace:
+        ks = [i for (i, a, s, e, _leave) in b.trace if i in idx]
+        for (i, a, s, e, _leave) in b.trace:
             if i in idx and lo <= e <= res.horizon:
                 n[i] += 1
         if b.rejected and ks and b.done is not None and lo <= b.done <= res.horizon:
