@@ -42,7 +42,7 @@ main{max-width:1240px;margin:auto;padding:22px 16px 48px;display:grid;gap:34px}
 .steps{display:flex;height:26px;margin:12px 0 6px;border-radius:4px;overflow:hidden;background:var(--line)}.steps i{display:block;height:100%}
 .key{font-size:14px;color:var(--soft);display:flex;flex-wrap:wrap;gap:4px 16px}.key i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px}
 #par label{display:grid;grid-template-columns:minmax(0,1fr) auto;font-size:15px}#par label input[type=range]{grid-column:1/-1;height:34px}#par output{font-weight:600;font-variant-numeric:tabular-nums}
-#par .ck{grid-template-columns:auto 1fr;gap:10px;align-items:center;min-height:44px}#par .ck input{width:20px;height:20px;accent-color:var(--acc)}
+#par .sel{gap:6px;margin-top:8px}#par .sel select{grid-column:1/-1;width:100%}#par .ck{grid-template-columns:auto 1fr;gap:10px;align-items:center;min-height:44px}#par .ck input{width:20px;height:20px;accent-color:var(--acc)}
 .bar{display:grid;grid-template-columns:minmax(0,130px) 1fr 44px;gap:10px;align-items:center;font-size:14px;margin-bottom:8px}.bar .steps{height:18px;margin:0}.bar b{font-weight:600;text-align:right}
 #log{list-style:none;margin:0;padding:0;font-size:14px}#log li{display:grid;grid-template-columns:78px 42px minmax(0,1fr);gap:8px;padding:7px 0;border-top:1px solid var(--line)}#log b{font-weight:600}
 #notes{color:var(--soft);font-size:15px;max-width:70ch;display:grid;gap:8px}
@@ -53,13 +53,13 @@ main{max-width:1240px;margin:auto;padding:22px 16px 48px;display:grid;gap:34px}
 <div class="two">
 <section><h2>Prueba cambios</h2><form id="par"></form><button id="rst" type="button">Volver al caso base</button></section>
 <div style="display:grid;gap:34px;align-content:start"><section><h2>Ocupación de cada recurso</h2><div id="util"></div>
-<p class="key"><span><i style="background:#1f9d55"></i>trabajando</span><span><i style="background:#f2b600"></i>cambio de producto</span><span><i style="background:#8a8f99"></i>avería</span><span><i style="background:#d92d20"></i>bloqueado</span></p></section>
+<p class="key"><span><i style="background:#1f9d55"></i>trabajando</span><span><i style="background:#f2b600"></i>cambio de producto</span><span><i style="background:#d92d20"></i>avería</span><span><i style="background:#2f8fe0"></i>mantenimiento</span><span><i style="background:#9a6432"></i>bloqueado</span></p></section>
 <section><h2>Últimas señales</h2><ul id="log"></ul></section></div></div>
 <section id="notes"><h2 style="color:var(--ink);margin:0">Qué es modelo y qué es dibujo</h2>
 <p>Los tiempos, colas, cambios de producto, carretillas en uso e indicadores salen de tu motor (engine.js) y de la configuración con la que se generó la página. Los indicadores excluyen las dos semanas de arranque.</p>
 <p>Son dibujo: la forma de las máquinas, el tamaño ampliado de lotes y carretillas, el regreso en vacío de las carretillas y los camiones. El modelo no calcula esos viajes en vacío.</p>
-<p>Las averías alargan el tiempo de máquina, pero el motor no guarda cuándo ocurren: aparecen en la ocupación, no en la escena.</p>
-<p>Cada caso es una sola réplica. Cambia la semilla antes de fiarte de una diferencia pequeña. Las señales ERP son simuladas, no una integración SAP.</p></section>
+<p>La luz de cada máquina dice qué hace: verde trabaja, amarillo cambia de producto, rojo está averiada, azul en mantenimiento, marrón bloqueada y gris parada.</p>
+<p>Cada caso es una sola réplica. Cambia la semilla antes de fiarte de una diferencia pequeña, sobre todo si cambias el orden de las colas, limitas los lotes o limitas el espacio: ahí el azar se reparte de otra forma. Las señales ERP son simuladas, no una integración SAP.</p></section>
 </main>
 <script>%%THREE%%</script>
 <script>%%ORBIT%%</script>

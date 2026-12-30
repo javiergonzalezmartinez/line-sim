@@ -1,7 +1,7 @@
 """Single-file interactive plant view: layout map, animated entities, resources, live charts and a parameter panel.
 The page re-runs the simulation (plantsim/engine.js, a port of model.py) whenever a parameter changes. Own code, no network."""
 from __future__ import annotations
-import dataclasses, html, json, os
+import dataclasses, html, json, os, re
 from .model import Plant
 
 HERE = os.path.dirname(__file__)
@@ -63,7 +63,8 @@ const boxes=L.map(l=>{const r=el(v,"rect",{x:l.x,y:l.y,width:l.w,height:l.h,rx:8
 const layer=el(v,"g",{});const fkLayer=el(v,"g",{});
 // parameters
 const H=Object.fromEntries(location.hash.slice(1).split("&").filter(Boolean).map(x=>x.split("=")));
-const G={release_every:BASE.release_every,seed:BASE.seed,speed:+H.sp||BASE.speed_kmh||6,handling:H.h!=null?+H.h:(BASE.handling_min==null?6:BASE.handling_min),rule:H.rule==='FIFO'?'FIFO':'FEFO',brk_mult:1,changeover_mult:1,retest_p:null,labs247:false,buf:H.buf!=="0",bufadd:+H.ba||0};
+const G={release_every:BASE.release_every,seed:BASE.seed,speed:+H.sp||BASE.speed_kmh||6,handling:H.h!=null?+H.h:(BASE.handling_min==null?6:BASE.handling_min),rule:H.rule==='FIFO'?'FIFO':'FEFO',brk_mult:1,changeover_mult:1,retest_p:null,labs247:false,buf:H.buf!=="0",bufadd:+H.ba||0,queue:BASE.dispatch||"fifo",conwip:H.cw!=null?+H.cw:BASE.conwip||0};
+if(["fifo","same_product_first","edd","spt","cr"].includes(H.q))G.queue=H.q;
 const panel=document.getElementById("panel");
 function num(label,get,set,step,min,max){const lb=document.createElement("label");lb.textContent=label;const i=document.createElement("input");i.type="number";i.value=get();i.step=step;i.min=min;i.max=max;i.oninput=()=>{const x=parseFloat(i.value);if(!isNaN(x)){set(x);schedule()}};lb.appendChild(i);panel.appendChild(lb)}
 function h3(t){const h=document.createElement("h3");h.textContent=t;panel.appendChild(h)}
@@ -73,13 +74,17 @@ h3("Multipliers");num("Forklift speed (km/h)",()=>G.speed,x=>G.speed=Math.max(0.
 const rl=document.createElement("label");rl.textContent="Raw-material pick rule";const rsel=document.createElement("select");["FEFO","FIFO"].forEach(x=>{const o=document.createElement("option");o.textContent=x;rsel.appendChild(o)});rsel.value=G.rule;rsel.onchange=()=>{G.rule=rsel.value;schedule()};rl.appendChild(rsel);panel.appendChild(rl);
 const lb=document.createElement("label");lb.textContent="QC/QA open 24/7";const cb=document.createElement("input");cb.type="checkbox";cb.onchange=()=>{G.labs247=cb.checked;schedule()};lb.appendChild(cb);panel.appendChild(lb);
 {const l2=document.createElement("label");l2.textContent="Finite buffers (blocking)";const c2=document.createElement("input");c2.type="checkbox";c2.checked=G.buf;c2.onchange=()=>{G.buf=c2.checked;schedule()};l2.appendChild(c2);panel.appendChild(l2)}
+{const l3=document.createElement("label");l3.textContent="Queue rule";const q3=document.createElement("select");
+ [["fifo","First come, first served"],["same_product_first","Same product first"]].concat(BASE.hours_factor?[["spt","Shortest time first"]]:[],BASE.due_h!=null?[["edd","Earliest due date"],["cr","Critical ratio"]]:[]).forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;q3.appendChild(o)});
+ if(![...q3.options].some(o=>o.value===G.queue))G.queue="fifo";q3.value=G.queue;q3.onchange=()=>{G.queue=q3.value;schedule()};l3.appendChild(q3);panel.appendChild(l3)}
+num("Max lots in the plant (0 = no limit)",()=>G.conwip,x=>G.conwip=Math.max(0,Math.round(x)),1,0,99);
 num("Buffer size change (lots, + or -)",()=>G.bufadd,x=>G.bufadd=Math.round(x),1,-5,20);
 const rs=document.createElement("button");rs.className="sec";rs.textContent="Reset";rs.onclick=()=>location.reload();panel.appendChild(rs);
 function params(){const q=JSON.parse(JSON.stringify(BASE));q.release_every=G.release_every;q.seed=G.seed;
- q.speed_kmh=G.speed;q.handling_min=G.handling;
+ q.speed_kmh=G.speed;q.handling_min=G.handling;q.dispatch=G.queue;q.conwip=G.conwip>0?G.conwip:null;
  q.stages.forEach(s=>{if(s.kind==="move"){s.servers=SV[s.pool]}else if(s.kind==="process")s.servers=SV[s.name];
   if(s.pool)s.servers=SV[s.pool];if(s.breakdown_p)s.breakdown_p=Math.min(1,s.breakdown_p*G.brk_mult);if(s.changeover)s.changeover*=G.changeover_mult;
-  if(!G.buf)delete s.buffer;else if(s.buffer!=null)s.buffer=Math.max(1,s.buffer+G.bufadd);
+  if(!G.buf)delete s.buffer;else if(s.buffer!=null)s.buffer=Math.max(0,s.buffer+G.bufadd);
   if(G.labs247&&s.window&&/QC|QA/.test(s.name)){delete s.window;s.workdays=7}});return q}
 let tm=0;function schedule(){clearTimeout(tm);tm=setTimeout(run,150)}
 function run(){P=params();R=simulate(P);t0=P.warmup;tmax=P.horizon-t0;
@@ -116,11 +121,11 @@ function drawChart(){const c=document.getElementById("c");c.textContent="";const
  el(c,"text",{x:CL,y:CH-4,"font-size":10.5,fill:"#c98a00"},"Lots in the plant (left axis)");el(c,"text",{x:CL+220,y:CH-4,"font-size":10.5,fill:"#00857c"},"Cumulative finished (right axis)");
  cur=el(c,"line",{x1:0,x2:0,y1:CT,y2:CH-CB,stroke:"#070f26","stroke-width":1.5})}
 function drawUtil(){const u=document.getElementById("u");u.textContent="";const rows=[],done={};
- P.stages.forEach((s,k)=>{if(s.pool){if(!done[s.pool]){done[s.pool]=1;rows.push({n:s.pool+" (pool of "+s.servers+")",process:R.pools[s.pool],setup:0,repair:0})}}else if(s.kind==="process")rows.push({n:s.name,...R.util[k]})});
+ P.stages.forEach((s,k)=>{if(s.pool){if(!done[s.pool]){done[s.pool]=1;rows.push({n:s.pool+" (pool of "+s.servers+")",process:R.pools[s.pool],setup:0,repair:0,pm:0})}}else if(s.kind==="process")rows.push({n:s.name,...R.util[k]})});
  rows.forEach((x,i)=>{const y=8+i*28;el(u,"text",{x:230,y:y+15,"font-size":12,"text-anchor":"end"},x.n);let c=240;
-  [["process","#00857c"],["setup","#c98a00"],["repair","#b3261e"]].forEach(([k,col])=>{const w=780*Math.min(x[k],1);if(w>0){const r=el(u,"rect",{x:c,y:y,width:w,height:20,fill:col});el(r,"title",{},x.n+" "+k+": "+(100*x[k]).toFixed(1)+"%");c+=w}});
-  el(u,"text",{x:c+6,y:y+15,"font-size":11},(100*(x.process+x.setup+x.repair)).toFixed(0)+"%")});
- el(u,"text",{x:240,y:8+rows.length*28+14,"font-size":11,fill:"#4a5668"},"green = processing/moving, amber = changeover/cleaning, red = repair. Over 100% means the stage cannot keep up.")}
+  [["process","#00857c"],["setup","#c98a00"],["repair","#b3261e"],["pm","#005b96"]].forEach(([k,col])=>{const w=780*Math.min(x[k],1);if(w>0){const r=el(u,"rect",{x:c,y:y,width:w,height:20,fill:col});el(r,"title",{},x.n+" "+k+": "+(100*x[k]).toFixed(1)+"%");c+=w}});
+  el(u,"text",{x:c+6,y:y+15,"font-size":11},(100*(x.process+x.setup+x.repair+x.pm)).toFixed(0)+"%")});
+ el(u,"text",{x:240,y:8+rows.length*28+14,"font-size":11,fill:"#4a5668"},"green = processing/moving, amber = changeover/cleaning, red = repair, blue = preventive maintenance. Over 100% means the stage cannot keep up.")}
 
 // ---- event log, filters, export
 const KC={PLC:"#00857c",WMS:"#005b96",ERP:"#7a3fb0",QA:"#c98a00"};let EV=[],FEV=[],lotSel="",kinds={PLC:true,WMS:true,ERP:true,QA:true};
@@ -155,13 +160,21 @@ run();requestAnimationFrame(loop);
 </script></body></html>"""
 
 
+def engine_source() -> str:
+    """engine.js for a page: without the lines that export it to Node."""
+    with open(os.path.join(HERE, "engine.js"), encoding="utf-8") as f:
+        return re.sub(r"^if\(typeof module.*$", "", f.read(), flags=re.M)
+
+
 def to_config(plant: Plant) -> dict:
     d = {"products": plant.products, "release_every": plant.release_every, "horizon": plant.horizon,
-         "warmup": plant.warmup, "seed": plant.seed, "m_per_px": plant.m_per_px, "speed_kmh": plant.speed_kmh, "handling_min": plant.handling_min, "layout": plant.layout or _auto_layout(plant), "stages": []}
+         "warmup": plant.warmup, "seed": plant.seed, "dispatch": plant.dispatch, "dispatch_max_wait_h": plant.dispatch_max_wait_h,
+         "conwip": plant.conwip, "due_h": plant.due_h, "hours_factor": plant.hours_factor,
+         "m_per_px": plant.m_per_px, "speed_kmh": plant.speed_kmh, "handling_min": plant.handling_min, "layout": plant.layout or _auto_layout(plant), "stages": []}
     for s in plant.stages:
-        x = {k: v for k, v in dataclasses.asdict(s).items() if v is not None}
-        if s.capacity is not None:
-            x["kind"] = "wait"  # model.simulate turns these into "process" in place; engine.js expects the original kind
+        x = {k: v for k, v in dataclasses.asdict(s).items() if v is not None and k != "rack"}
+        if s.rack:
+            x["kind"] = "wait"  # Plant turns a wait with a capacity into a process stage; engine.js does the same with the original kind
         if not plant.layout and s.kind != "move":
             x["loc"] = s.name
         d["stages"].append(x)
@@ -181,9 +194,7 @@ def _auto_layout(plant: Plant):
 
 def render(plant: Plant, res=None, title: str = "Pharma plant simulation (fictitious)") -> str:
     cfg = to_config(plant)
-    engine = open(os.path.join(HERE, "engine.js"), encoding="utf-8").read()
-    import re
-    engine = re.sub(r'^if\(typeof module.*$', '', engine, flags=re.M)
+    engine = engine_source()
     height = max(l["y"] + l["h"] for l in cfg["layout"]) + 20
     nrows = len({(s.pool or s.name) for s in plant.stages if s.kind == "process"} | {s.pool for s in plant.stages if s.pool})
     leg = "".join(f'<span style="background:{c}"></span>{p}' for p, c in zip(plant.products, ["#005b96", "#7a3fb0", "#d1495b"]))

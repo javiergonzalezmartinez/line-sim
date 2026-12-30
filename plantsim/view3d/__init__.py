@@ -1,9 +1,9 @@
-"""3D plant view (with a 2D plan button) on the unchanged engine.js. One offline HTML file; three.js r128 (MIT) is inlined from plantsim/vendor.
+"""3D plant view (with a 2D plan button) on the same engine.js as the 2D view. One offline HTML file; three.js r128 (MIT) is inlined from plantsim/vendor.
 The page text is in Spanish. Machine shapes, trucks and empty forklift trips are drawing only: the model does not compute them."""
 from __future__ import annotations
 import json, os, re
 from ..model import Plant
-from ..view import to_config
+from ..view import engine_source, to_config
 
 HERE = os.path.dirname(__file__)
 # The scene draws this floor plan (three rows of rooms, two aisles): other layouts need their own drawing.
@@ -12,7 +12,8 @@ RESOURCES = ("Dispensing", "Granulation + drying", "Compression", "Coating", "Pa
 
 
 def _read(*parts):
-    return open(os.path.join(HERE, *parts), encoding="utf-8").read()
+    with open(os.path.join(HERE, *parts), encoding="utf-8") as f:
+        return f.read()
 
 
 def config(plant: Plant) -> dict:
@@ -28,7 +29,6 @@ def config(plant: Plant) -> dict:
 
 
 def render(plant: Plant) -> str:
-    engine = re.sub(r"^if\(typeof module.*$", "", _read("..", "engine.js"), flags=re.M)
     parts = {"THREE": _read("..", "vendor", "three.r128.min.js"), "ORBIT": _read("..", "vendor", "OrbitControls.r128.js"),
-             "ENGINE": engine, "CONFIG": json.dumps(config(plant)).replace("</", "<\\/"), "APP": _read("app.js")}
+             "ENGINE": engine_source(), "CONFIG": json.dumps(config(plant)).replace("</", "<\\/"), "APP": _read("app.js")}
     return re.sub(r"%%(THREE|ORBIT|ENGINE|CONFIG|APP)%%", lambda m: parts[m.group(1)], _read("page.html"))

@@ -87,3 +87,40 @@ test('material shortage delays the start but is not working time (JS, both engin
   assert.ok(Math.abs(simulate(mk(true)).leadDays * 24 - 7) < 0.8);
   assert.throws(() => simulate({ stages: [{ name: 'x', kind: 'wave', waves: [8], shortage_p: 0.5 }], products: ['A'], release_every: 10, horizon: 500, warmup: 0 }));
 });
+
+for (const f of ref.features) test('same lots at the same time as Python: ' + f.name, () => {
+  const j = simulate(f.config), near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-6, `${what}: ${a} vs ${b}`);
+  assert.strictEqual(j.batches.length, f.done.length);
+  f.done.forEach((d, i) => near(j.batches[i].d, d, `lot ${i}`));
+  near(j.leadDays, f.lt, 'lead time'); assert.strictEqual(j.bottleneck, f.bottleneck);
+  for (const key of ['setup', 'pm', 'blocked', 'wait']) f[key].forEach((v, k) => near(j.stats[k][key], v, `${key} of stage ${k}`));
+});
+
+test('wear, maintenance and yield: means over 30 seeds agree with Python', () => {
+  const r = ref.noisy, m = { tp: 0, repair: 0, low: 0, pm: 0 };
+  for (let s = 1; s <= r.n; s++) {
+    const p = JSON.parse(JSON.stringify(r.config)); p.seed = s; const j = simulate(p), sum = k => j.stats.reduce((a, x) => a + x[k], 0);
+    m.tp += j.throughput / r.n; for (const k of ['repair', 'low', 'pm']) m[k] += sum(k) / r.n;
+  }
+  for (const [k, tol] of [['tp', 0.04], ['repair', 0.12], ['low', 0.12], ['pm', 0.04]]) assert.ok(r[k] > 0 && Math.abs(m[k] / r[k] - 1) < tol, `${k}: ${m[k]} vs ${r[k]}`);
+});
+
+test('the trace says which unit did what: no overlaps, and the segments add up to the statistics', () => {
+  for (const name of ['pharma_flow', 'pharma_buffers', 'pm_b', 'dispatch_same_product']) {
+    const p = JSON.parse(fs.readFileSync(path.join(__dirname, '../examples', name + '.json'), 'utf8')), j = simulate(p), units = {}, sums = {};
+    for (const b of j.batches) for (const [k, a, s, e, leave, unit, seized, seg] of b.t) {
+      if (unit == null) continue;
+      assert.ok(a <= seized && seized <= s && s <= e && e <= leave);
+      (units[(p.stages[k].pool || k) + '/' + unit] ||= []).push([seized, leave]);
+      let t = seized; for (const [kind, x, y] of seg) { assert.ok(Math.abs(x - t) < 1e-9); t = y; const w = Math.min(y, p.horizon) - Math.max(x, p.warmup); if (w > 0) sums[k + kind] = (sums[k + kind] || 0) + w; }
+      assert.ok(Math.abs(t - e) < 1e-9);
+    }
+    for (const u of Object.values(units)) { u.sort((x, y) => x[0] - y[0] || x[1] - y[1]); for (let i = 1; i < u.length; i++) assert.ok(u[i][0] >= u[i - 1][1] - 1e-9, name); }
+    j.stats.forEach((st, k) => { for (const kind of ['busy', 'setup', 'repair', 'pm']) if (p.stages[k].kind !== 'hold') assert.ok(Math.abs((sums[k + kind] || 0) - st[kind]) < 1e-6, `${name} ${k} ${kind}`); });
+  }
+});
+
+test('bad settings are refused instead of ignored', () => {
+  const mk = o => () => simulate(Object.assign(cfg(), o));
+  assert.throws(mk({ dispatch: 'lifo' })); assert.throws(mk({ dispatch: 'edd' })); assert.throws(mk({ conwip: 0 }));
+});
