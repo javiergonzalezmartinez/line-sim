@@ -117,7 +117,7 @@ function tools(app, LAB, EDIT) {
     const me = ++reps, s0 = sig(), alive = () => me === reps && sig() === s0; $("pGo").disabled = true; $("pSave").hidden = true; $("pOut").innerHTML = "";
     try { const r = await gather(alive); if (r) { rep = r; $("pOut").innerHTML = html(r); $("pSave").hidden = false; say("pMsg", ""); } else if (me === reps) say("pMsg", "Has cambiado la planta mientras lo hacía. Vuelve a pedirlo."); } catch (e) { console.error(e); say("pMsg", "No he podido terminar las simulaciones. Vuelve a intentarlo.", true); } if (me === reps) $("pGo").disabled = false;
   };
-  $("pSave").onclick = async () => { const file = "Informe " + rep.title.replace(/[^\p{L}\p{N} _-]+/gu, "").trim() + ".pdf"; try { say("pMsg", (await save(file, paper(rep), "application/pdf")) ? `Guardado como ${file}.` : ""); } catch (e) { say("pMsg", e.message, true); } };
+  $("pSave").onclick = async () => { const file = "Informe " + rep.title.replace(/[^\p{L}\p{N} _-]+/gu, "").trim() + ".pdf"; say("pMsg", "Guardando…"); try { say("pMsg", (await save(file, paper(rep), "application/pdf")) ? `Guardado como ${file}.` : ""); } catch (e) { say("pMsg", e.message, true); } };
 
   let at = ""; // a new plant on screen: its own challenge and scenarios, and no old report
   return { openHist, save, paper, changed() { const k = app.N + "|" + version(), old = rep && !$("pSave").hidden; if (old || reps) { reps++; $("pOut").innerHTML = ""; $("pSave").hidden = true; $("pGo").disabled = false; say("pMsg", ""); } say("sNote", ""); if (k === at) return; at = k; runs++; $("sList").innerHTML = ""; reto(); compare(); }, get report() { return rep; } };
