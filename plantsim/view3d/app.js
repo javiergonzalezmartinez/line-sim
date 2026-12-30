@@ -60,7 +60,7 @@ const at = (a, t) => { let lo = 0, hi = a.length; while (lo < hi) { const m = lo
 const inRepair = (r, t) => (r[7] || []).some(g => g[0] === "repair" && t >= g[1] && t < g[2]);
 
 // ---------- panels ----------
-const n1 = (x, d = 1) => x.toFixed(d).replace(".", ","), sign = x => (x < 0 ? "−" : "+") + n1(Math.abs(x));
+const n1 = (x, d = 1) => x.toFixed(d).replace(".", ","), sign = x => { const t = n1(Math.abs(x)); return (t === "0,0" ? "" : x < 0 ? "−" : "+") + t; };
 function kpis() {
   const c = (v, t, b, cls = "") => `<div><b class="${cls}">${v}</b><span>${t}</span><span>${b}</span></div>`, per = BASE.about && BASE.about.units_per_lot;
   $("kpi").innerHTML = c(n1(R.throughput), "lotes por semana" + (per ? `, ${Math.round(R.throughput * per).toLocaleString("es-ES", { maximumSignificantDigits: 3 })} ${esc(about.unit || "")}` : ""), "caso base " + n1(base.throughput)) + c(n1(R.leadDays) + " d", "plazo medio", "caso base " + n1(base.leadDays) + " d")
