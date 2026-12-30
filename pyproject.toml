@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "line-sim"
+version = "1.0.0"
+description = "Discrete-event simulation of fictitious factories: pharma, automotive, food, home care (learning project, illustrative data)"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = []          # standard library only
+
+[project.scripts]
+plantsim = "plantsim.cli:main"
+plantsim-demo = "plantsim.demo:main"
+linesim = "linesim.cli:main"
+
+[tool.setuptools]
+packages = ["linesim", "plantsim", "plantsim.view3d", "plantsim.vendor", "plantsim.spec", "plantsim.examples"]
+
+[tool.setuptools.package-dir]
+"plantsim.spec" = "spec"           # the tables stay at the top of the repository and travel with the package
+"plantsim.examples" = "examples"
+
+[tool.setuptools.package-data]
+"plantsim" = ["engine.js"]
+"plantsim.view3d" = ["*.js", "page.html"]
+"plantsim.vendor" = ["*"]
+"plantsim.spec" = ["*.json"]
+"plantsim.examples" = ["*.json"]
+
+[tool.ruff]
+line-length = 200
+extend-exclude = ["plantsim/vendor"]
+
+[tool.ruff.lint]
+select = ["E9", "F", "RUF013", "B006", "B008", "PLE"]   # real mistakes only; the long HTML lines and compact style of the pages stay

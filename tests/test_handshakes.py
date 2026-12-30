@@ -4,7 +4,6 @@ from plantsim.cli import load
 from plantsim.model import simulate
 from plantsim.handshakes import messages, message_kpis
 from plantsim.events import validate
-from plantsim.fsm import state_hash
 from tests.test_events import PLANT, RES, SCHEMA
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")

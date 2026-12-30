@@ -1,0 +1,131 @@
+// From a lot log (CSV, or rows pasted from a spreadsheet) to a plant. Same method as plantsim/lotlog.py, where it is explained; tests/engine.test.js compares both.
+const LOTLOG = (() => {
+  const COLUMNS = { lot: ["lot", "lote", "batch", "order", "orden"], stage: ["stage", "etapa", "paso", "operation", "operacion", "step", "fase"], start: ["start", "inicio", "comienzo"], end: ["end", "fin", "final"], product: ["product", "producto", "material", "sku"], resource: ["resource", "recurso", "maquina", "machine", "line", "linea", "equipo", "puesto"] }, CLOCK = ["hora", "time"], NEEDED = ["lot", "stage", "start", "end"];
+  const ASK = { lot: "lote", stage: "etapa", start: "inicio", end: "fin" }, fail = t => { throw new Error(t); }, h1 = x => x.toFixed(1).replace(".", ",");
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length, sorted = a => [...a].sort((x, y) => x - y), q = (a, p) => { const s = sorted(a); return s[Math.min(s.length - 1, Math.trunc(p * s.length))]; };
+  const median = a => { const s = sorted(a), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }, pstdev = a => { const m = mean(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length); };
+  const mod = (x, m) => ((x % m) + m) % m, div = (x, m) => Math.floor(x / m), round = (x, d) => +x.toFixed(d), group = (rows, f) => { const m = new Map(); for (const e of rows) { const k = f(e); if (!m.has(k)) m.set(k, []); m.get(k).push(e); } return m; };
+  const common = list => { let best = null; group(list, x => x).forEach((v, k) => { if (!best || v.length > best[1]) best = [k, v.length]; }); return best[0]; };
+
+  // ---- reading
+  function cells(text, sep) {                                       // CSV with quotes
+    const out = []; let row = [], c = "", quoted = false;
+    for (let i = 0; i < text.length; i++) { const x = text[i]; if (quoted) { if (x !== '"') c += x; else if (text[i + 1] === '"') { c += x; i++; } else quoted = false; } else if (x === '"' && !c) quoted = true; else if (x === sep) { row.push(c); c = ""; } else if (x === "\n" || x === "\r") { if (x === "\r" && text[i + 1] === "\n") i++; row.push(c); out.push(row); row = []; c = ""; } else c += x; }
+    if (c || row.length) { row.push(c); out.push(row); } return out;
+  }
+  const T0 = Date.UTC(2024, 0, 1), plain = t => t.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  function time(t) {                                                // hours; dates count from Monday 1 January 2024 at 0:00
+    t = t.trim(); if (/^[-+]?\d+([.,]\d+)?$/.test(t)) return +t.replace(",", "."); let m = t.match(/^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d?):(\d\d)(?::(\d\d(?:\.\d+)?))?)?(?:Z|[-+]\d\d:?\d\d)?$/), d;
+    if (m) d = [+m[1], +m[2], +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)]; else { m = t.match(/^(\d\d?)[/.-](\d\d?)[/.-](\d{4}|\d\d) (\d\d?):(\d\d)(?::(\d\d))?$/); if (!m) return NaN; d = [m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[2], +m[1], +m[4], +m[5], +(m[6] || 0)]; }
+    const day = new Date(Date.UTC(d[0], d[1] - 1, d[2])); if (day.getUTCMonth() !== d[1] - 1 || day.getUTCDate() !== d[2] || d[3] > 23 || d[4] > 59 || d[5] >= 60) return NaN; return (day - T0) / 3600000 + d[3] + d[4] / 60 + d[5] / 3600;
+  }
+  function columns(header) {                                        // {field: column, -1, or [date column, time column]}
+    const names = header.map(plain), words = names.map(h => h.split(/[^\p{L}\p{N}]+/u)), has = (w, list) => w.some(x => list.includes(x)), at = {};
+    for (const k in COLUMNS) { const one = COLUMNS[k].find(a => names.includes(a)); if (one) { at[k] = names.indexOf(one); continue; } const cols = words.map((w, i) => i).filter(i => has(words[i], COLUMNS[k])); at[k] = cols.length ? cols[0] : -1; if (k === "start" || k === "end") { const day = cols.find(i => !has(words[i], CLOCK)), clock = cols.find(i => has(words[i], CLOCK)); if (day != null && clock != null) at[k] = [day, clock]; } }
+    return at;
+  }
+  function read(text) {
+    text = text.replace(/^\ufeff/, ""); const head = text.split("\n", 15).join(""), count = c => head.split(c).length, sep = [",", ";", "\t"].reduce((a, b) => (count(b) > count(a) ? b : a)); return fromRows(cells(text, sep));
+  }
+  const header = rows => rows.slice(0, 15).findIndex(r => { const at = columns(r); return NEEDED.every(k => at[k] !== -1); });     // it may be under a title
+  function fromRows(rows) {
+    const h = header(rows); if (h < 0) { const at = columns(rows[0] || []), k = NEEDED.find(k => at[k] === -1) || "lot"; fail(`Falta la columna «${ASK[k]}». Una fila tiene que llevar los nombres: lote, etapa, inicio, fin y, si puedes, producto y máquina.`); }
+    const at = columns(rows[h]), out = [], seen = new Set(), last = Math.max(...NEEDED.flatMap(k => at[k]));
+    rows.slice(h + 1).forEach((r, i) => {
+      const key = r.join("\u0001"), n = i + h + 2; if (!r.some(c => c.trim()) || seen.has(key)) return; seen.add(key); if (r.length <= last) fail(`Fila ${n}: faltan columnas.`);
+      const cell = j => (r[j] || "").trim(), get = k => (Array.isArray(at[k]) ? (cell(at[k][0]).includes(":") ? cell(at[k][0]) : cell(at[k][0]) + " " + cell(at[k][1])) : at[k] < 0 ? "" : cell(at[k])), e = { lot: get("lot"), stage: get("stage"), start: time(get("start")), end: time(get("end")), product: get("product") || "A", resource: get("resource") };
+      if (!e.lot || !e.stage) fail(`Fila ${n}: el lote y la etapa no pueden ir vacíos.`); for (const k of ["start", "end"]) if (Number.isNaN(e[k])) fail(`Fila ${n}: «${get(k).trim()}» no es una fecha con hora. Sirve 01/03/2026 08:30.`); if (e.end < e.start) fail(`Fila ${n}: termina antes de empezar.`); out.push(e);
+    });
+    if (new Set(out.map(e => e.lot)).size < 10) fail("Hacen falta al menos 10 lotes."); return out;
+  }
+
+  // ---- .xlsx: a zip of XML files. Same reader as plantsim/xlsx.py. Returns [sheet][row][column] as text, with dates as 2026-03-01 08:30:00
+  const inflate = async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer()), DATES = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56, 57, 58]), LIMIT = 8e7;
+  const NAMED = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" }, plainXml = t => t.replace(/&(#x[\da-f]+|#\d+|\w+);/gi, (m, e) => (e[0] === "#" ? String.fromCodePoint(/^#x/i.test(e) ? parseInt(e.slice(2), 16) : +e.slice(1)) : NAMED[e] ?? m)), all = (re, t) => [...t.matchAll(re)], attr = (tag, a) => { const m = tag.match(new RegExp(`(?:^|\\s)(?:\\w+:)?${a}="([^"]*)"`)); return m ? m[1] : null; };
+  const texts = x => plainXml(all(/<t\b[^>]*>([\s\S]*?)<\/t>/g, x.replace(/<rPh\b[\s\S]*?<\/rPh>/g, "")).map(m => m[1]).join("")), isDate = code => /[ymdhs]/i.test(code.replace(/"[^"]*"|\\.|\[(?!h+\]|m+\]|s+\])[^\]]*\]/gi, ""));
+  async function sheets(bytes) {
+    const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), zip = new Map(); let e = bytes.length - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) fail("El libro de Excel está dañado.");
+    for (let i = v.getUint16(e + 10, true), p = v.getUint32(e + 16, true); i > 0; i--) { const n = v.getUint16(p + 28, true); zip.set(new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + n)), { method: v.getUint16(p + 10, true), packed: v.getUint32(p + 20, true), size: v.getUint32(p + 24, true), at: v.getUint32(p + 42, true) }); p += 46 + n + v.getUint16(p + 30, true) + v.getUint16(p + 32, true); }
+    if (!zip.has("xl/workbook.xml")) fail("Ese archivo no es un libro de Excel (.xlsx).");
+    const part = async name => { const f = zip.get(name); if (!f) return ""; if (f.size > LIMIT) fail("La hoja es demasiado grande. Guárdala como CSV."); const from = f.at + 30 + v.getUint16(f.at + 26, true) + v.getUint16(f.at + 28, true), b = bytes.subarray(from, from + f.packed); return new TextDecoder().decode(f.method ? await inflate(b) : b).replace(/<(\/?)\w+:/g, "<$1"); };
+    const book = await part("xl/workbook.xml"), styles = await part("xl/styles.xml"), base = /<workbookPr[^>]*date1904="(1|true)"/.test(book) ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30), shared = all(/<si\b[^>]*>([\s\S]*?)<\/si>/g, await part("xl/sharedStrings.xml")).map(m => texts(m[1]));
+    const custom = new Map(all(/<numFmt\b([^>]*)>/g, styles).map(m => [+attr(m[1], "numFmtId"), plainXml(attr(m[1], "formatCode") || "")])), xfs = (styles.match(/<cellXfs\b[\s\S]*?<\/cellXfs>/) || [""])[0], dated = all(/<xf\b([^>]*)>/g, xfs).map(m => +(attr(m[1], "numFmtId") || 0)).map(n => DATES.has(n) || (custom.has(n) && isDate(custom.get(n))));
+    const files = new Map(all(/<Relationship\b([^>]*)>/g, await part("xl/_rels/workbook.xml.rels")).map(m => [attr(m[1], "Id"), attr(m[1], "Target")])), pad = x => String(x).padStart(2, "0");
+    const moment = x => { const t = Math.round(x * 86400), d = new Date(base + t * 1000), day = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`, hour = `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`; return t < 86400 ? hour : t % 86400 ? day + " " + hour : day; }, out = [];
+    for (const m of all(/<sheet\b([^>]*)>/g, book)) {
+      const target = files.get(attr(m[1], "id")) || "", xml = await part(target[0] === "/" ? target.slice(1) : "xl/" + target);
+      out.push(all(/<row\b[^>]*>([\s\S]*?)<\/row>/g, xml).map(row => {
+        const c = []; for (const [, a, body = ""] of all(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, row[1])) {
+          const ref = (attr(a, "r") || "").match(/^[A-Z]+/), kind = attr(a, "t"), col = ref ? [...ref[0]].reduce((n, x) => n * 26 + x.charCodeAt(0) - 64, 0) - 1 : c.length, val = body.match(/<v\b[^>]*>([\s\S]*?)<\/v>/); let t = kind === "inlineStr" ? texts(body) : val ? plainXml(val[1]) : "";
+          if (kind === "s") t = t ? shared[+t] ?? "" : ""; else if (t && (kind === null || kind === "n")) t = dated[+(attr(a, "s") || 0)] ? moment(+t) : /^-?\d+(\.\d+)?$/.test(t) ? t : String(+t); while (c.length < col) c.push(""); c[col] = t;
+        } return c;
+      }));
+    }
+    return out;
+  }
+  // The rows of the first sheet with the columns that are needed, as CSV; the first sheet when none has them
+  async function book(bytes) { const all = await sheets(bytes), rows = all.find(r => header(r) >= 0) || all[0] || []; return rows.map(r => r.map(cell).join(";")).join("\n"); }
+  const cell = t => (/[";\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t);
+
+  // ---- estimates of one stage. arrive: end of the previous step of each lot
+  const id = e => e.lot + "\u0001" + e.stage;
+  const pairs = rows => [...group(rows.filter(e => e.resource), e => e.resource).values()].flatMap(xs => { const s = [...xs].sort((a, b) => a.start - b.start); return s.slice(1).map((b, i) => [s[i], b]); });
+  function planned(rows, arrive, change) { const out = []; for (const [a, b] of pairs(rows)) { const t = arrive.get(id(b)), c = a.product !== b.product ? change : 0; if (t != null && b.start - a.end > c + 1) out.push(Math.max(0, b.start - t - c)); } return out; }
+  function shuffled(rows, arrive) {
+    const xs = rows.filter(e => arrive.has(id(e)) && arrive.get(id(e)) <= e.start).map(e => [e.start, arrive.get(id(e))]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (xs.length < 40 || xs.slice(1).filter((b, i) => b[1] < xs[i][1] - .25).length < .15 * xs.length) return null;
+    const w = xs.map(x => x[0] - x[1]), mid = w.map((_, i) => median(w.slice(Math.max(0, i - 4), i + 5))); return [q(mid, .05), pstdev(w.map((x, i) => x - mid[i]))];
+  }
+  function windowOf(starts, waits) {
+    if (starts.length < 40 || Math.max(...starts) - Math.min(...starts) < 24 * 21) return [null, 7]; const days = new Set(starts.map(t => mod(div(t, 24), 7))); let work = 7; while (work > 1 && !days.has(work - 1)) work--;
+    const hours = starts.map(t => Math.floor(mod(t, 24))), a = Math.min(...hours), b = Math.max(...hours) + 1, night = waits.filter(([x, y]) => div(y, 24) > div(x, 24) || (mod(y, 24) < a + 1 && mod(x, 24) < a)).length, weekend = waits.filter(([x, y]) => div(y, 168) > div(x, 168) || work <= mod(div(x, 24), 7)).length;
+    return [b - a <= 20 && night >= 5 ? [a, b] : null, weekend >= 2 ? work : 7];
+  }
+  function changeover(rows, arrive, closes) {
+    const queued = [[], []], rest = [[], []], waits = [[], []], few = g => Math.min(g[0].length, g[1].length);
+    for (const [a, b] of pairs(rows)) { const t = arrive.get(id(b)); if (t == null || (closes && div(a.end, 24) !== div(b.start, 24))) continue; const k = a.product !== b.product ? 1 : 0; (t <= a.end ? queued : rest)[k].push(b.start - Math.max(t, a.end)); if (b.start - a.end > 1) waits[k].push(b.start - t); }
+    const order = queued[0].length >= 5 && q(queued[0], .5) > .5 ? [waits, rest, queued] : few(queued) < 5 && few(rest) >= 5 ? [rest, queued] : [queued, rest];
+    for (const [same, change] of order) if (change.length >= 5 && (same.length >= 5 || !closes)) return Math.max(0, q(change, .5) - (same.length >= 5 ? q(same, .5) : 0)); return 0;
+  }
+
+  // ---- the plant
+  function fit(rows) {
+    const lots = group(rows, e => e.lot), position = new Map(), arrive = new Map(), stages = [], notes = []; lots.forEach(xs => xs.sort((a, b) => a.start - b.start || a.end - b.end)); const all = [...lots.values()], ends = common(all.map(xs => xs[xs.length - 1].stage)), begins = common(all.map(xs => xs[0].stage)), whole = new Set(all.filter(xs => xs[0].stage === begins && xs[xs.length - 1].stage === ends).map(xs => xs[0].lot));
+    if (whole.size < 10) fail(`Menos de 10 lotes van de «${begins}» a «${ends}». Usa un histórico más largo.`);
+    lots.forEach((xs, lot) => xs.forEach((e, i) => { if (whole.has(lot)) { if (!position.has(e.stage)) position.set(e.stage, []); position.get(e.stage).push(i / Math.max(1, xs.length - 1)); } if (i) arrive.set(id(e), xs[i - 1].end); }));
+    const first = sorted(all.filter(xs => xs[0].stage === begins).map(xs => xs[0].start)), span = first[first.length - 1] - first[0], place = new Map([...position].map(([k, v]) => [k, mean(v)]));
+    [...position.keys()].sort((a, b) => place.get(a) - place.get(b) || (a < b ? -1 : 1)).forEach(name => {
+      const es = rows.filter(e => e.stage === name), dur = es.map(e => e.end - e.start), m = mean(dur), seen = new Set(es.map(e => e.lot)), share = [...seen].filter(l => whole.has(l)).length / whole.size, [open, days] = windowOf(es.map(e => e.start), es.filter(e => arrive.has(id(e))).map(e => [arrive.get(id(e)), e.start])), res = new Set(es.map(e => e.resource).filter(Boolean));
+      let peak = 0, now = 0; [...es.map(e => [e.start, 1]), ...es.map(e => [e.end, -1])].sort((a, b) => a[0] - b[0] || a[1] - b[1]).forEach(([, d]) => { now += d; peak = Math.max(peak, now); });
+      const servers = Math.max(1, res.size || peak), change = changeover(es, arrive, !!open), idle = planned(es, arrive, change), before = "Espera antes de " + name;
+      if (share >= .5 && !open && days === 7) {
+        const mixed = shuffled(es, arrive);
+        if (idle.length >= 15) { if (q(idle, .1) > 1) { const lo = median(idle), sd = (q(idle, .75) - q(idle, .25)) / 1.35; stages.push({ name: before, kind: "wait", hours: round(lo, 2), cv: round(Math.min(1, sd / lo), 3) }); notes.push(`${name}: los lotes esperan unas ${h1(lo)} h aunque la máquina esté libre. Lo tomo como una espera prevista.`); } }
+        else if (mixed && mixed[0] > 1) { stages.push({ name: before, kind: "wait", hours: round(mixed[0], 2), cv: round(Math.min(1, mixed[1] / mixed[0]), 3) }); notes.push(`${name}: siempre hay cola, pero los lotes no entran en el orden en que llegan. Lo tomo como una espera de unas ${h1(mixed[0])} h que cambia de un lote a otro; también podría ser una regla de prioridad.`); }
+      }
+      const s = { name, kind: "process", hours: round(m, 3), cv: m > 0 ? round(pstdev(dur) / m, 3) : 0 };
+      if (share < .5) { s.kind = "hold"; s.p = round(share, 3); notes.push(`${name}: solo pasa el ${Math.round(100 * share)} % de los lotes. Lo tomo como un control que retiene.`); }
+      else {
+        s.servers = servers; if (!res.size && servers > 12) { s.kind = "wait"; delete s.servers; notes.push(`${name}: hasta ${servers} lotes a la vez y sin máquina indicada. Lo tomo como una espera.`); } if (change > .05) s.changeover = round(change, 2);
+        const visits = es.length / seen.size; if (visits > 1.02) { s.retest_p = round(Math.min(.5, 1 - 1 / visits), 3); notes.push(`${name}: algunos lotes lo repiten.`); }
+      }
+      if (open) s.window = open; if (days < 7) s.workdays = days; stages.push(s);
+    });
+    if (!rows.some(e => e.resource)) notes.push("El histórico no dice qué máquina hizo cada lote, así que no puedo separar los cambios de producto ni las esperas previstas de las colas.");
+    const count = [...group(all.map(xs => xs[0].product), x => x)].map(([p, v]) => [p, v.length]), few = Math.min(...count.map(c => c[1])), products = count.sort((a, b) => b[1] - a[1]).flatMap(([p, n]) => Array(Math.max(1, Math.min(6, Math.round(n / few)))).fill(p)), every = span / Math.max(1, first.length - 1);
+    const leads = all.filter(xs => whole.has(xs[0].lot)).sort((a, b) => a[0].start - b[0].start).map(xs => xs[xs.length - 1].end - xs[0].start), third = Math.floor(leads.length / 3); if (mean(leads.slice(-third)) > 1.5 * mean(leads.slice(0, third))) notes.push("El plazo crece a lo largo del histórico: entraba más de lo que la planta podía hacer, así que comparar plazos no es del todo justo.");
+    return { note: "Estimada desde un histórico con line-sim. Es un punto de partida, no un modelo validado.", about: { title: "Planta desde un histórico", es: { title: "Planta desde un histórico" } }, stages, products, release_every: round(Math.max(every, 1e-3), 3), horizon: 24 * 7 * (every < 12 ? 10 : 20), warmup: 336, seed: 1, _route: [begins, ends], _estimates: notes };
+  }
+  // Lead time (days) and lots a week in the log: only lots with the whole route, first and last tenth left out
+  function stats(rows, cfg) {
+    const [a, b] = cfg._route, lots = [...group(rows, e => e.lot).values()], runs = lots.filter(xs => xs.some(e => e.stage === a) && xs.some(e => e.stage === b)).map(xs => [Math.min(...xs.map(e => e.start)), Math.max(...xs.map(e => e.end))]).sort((x, y) => x[0] - y[0] || x[1] - y[1]), k = Math.floor(runs.length / 10), mid = runs.length > 2 * k ? runs.slice(k, runs.length - k) : runs;
+    const last = new Map(); rows.filter(e => e.stage === b).forEach(e => last.set(e.lot, Math.max(e.end, last.get(e.lot) ?? -Infinity))); const done = sorted([...last.values()]); return { lead: mean(mid.map(r => r[1] - r[0])) / 24, thr: (done.length - 1) / Math.max(done[done.length - 1] - done[0], 1e-9) * 168, lots: lots.length, whole: runs.length };
+  }
+  // The other way round: the log of a simulated run, to try the reader with a known answer. P and r: the plant and what simulate(P) returns
+  function write(P, r, name = x => x) {
+    const pad = x => String(x).padStart(2, "0"), when = h => { const d = new Date(T0 + Math.round(h * 3600) * 1000); return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`; }, out = [];
+    r.batches.forEach(b => b.t.forEach(x => { const s = P.stages[x[0]]; if (x[2] >= P.warmup && x[2] <= P.horizon && ((s.kind === "process" && s.capacity == null) || (s.kind === "hold" && x[3] > x[2]))) out.push([x[2], b.id, x[0], [`L${String(b.id).padStart(5, "0")}`, name(b.p), name(s.name), s.kind === "process" ? `${name(s.name)} ${(x[5] || 0) + 1}` : "", when(x[2]), when(x[3])]]); }));
+    return [["lote", "producto", "etapa", "maquina", "inicio", "fin"], ...out.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map(x => x[3])].map(x => x.map(cell).join(";")).join("\n") + "\n";
+  }
+  return { read, fit, stats, write, sheets, book };
+})();
+if (typeof module !== "undefined") module.exports = LOTLOG;

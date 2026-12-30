@@ -15,7 +15,6 @@ Not modelled: sequential stopping inside a running experiment, correlated replic
 from __future__ import annotations
 
 import dataclasses
-import math
 from typing import Dict, List, Optional
 
 from .whatif import mean_ci, metrics

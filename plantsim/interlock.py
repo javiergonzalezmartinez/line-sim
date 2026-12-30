@@ -30,7 +30,7 @@ def sweep(plant, lams: List[float], r_h: float, n: int = 8) -> List[dict]:
     for i in range(n):
         res = simulate(dataclasses.replace(plant, seed=plant.seed + i))
         t0 = res.horizon - res.window
-        hs = [e - s for b in res.batches for (k, a, s, e) in b.trace if k in pk and t0 <= s <= res.horizon and e > s]
+        hs = [e - s for b in res.batches for (k, a, s, e, _leave) in b.trace if k in pk and t0 <= s <= res.horizon and e > s]
         runs.append((hs, res.window / 24.0))
     out = []
     for lam in lams:

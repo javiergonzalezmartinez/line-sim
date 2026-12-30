@@ -24,13 +24,12 @@ from .whatif import mean_ci
 def sweep(plant, qs: List[float], absent: float, n_retry: int, trip: float, rec: float, n: int = 8) -> List[dict]:
     if not 0 <= absent <= 1 or n_retry < 1 or trip <= 0 or rec < 0 or not qs or any(not 0 < q < 1 for q in qs):
         raise ValueError("need 0<q<1, 0<=absent<=1, retries>=1, trip>0, rec>=0")
-    moves = []
     mk = [k for k, s in enumerate(plant.stages) if s.kind == "move"]
     runs = []
     for i in range(n):
         r = simulate(dataclasses.replace(plant, seed=plant.seed + i))
         t0 = r.horizon - r.window
-        cnt = sum(1 for b in r.batches for (k, a, s, e) in b.trace if k in mk and t0 <= s <= r.horizon)
+        cnt = sum(1 for b in r.batches for (k, a, s, e, _leave) in b.trace if k in mk and t0 <= s <= r.horizon)
         runs.append((cnt, r.window / 24.0))
     per_day = sum(c / d for c, d in runs) / len(runs)
     out = []

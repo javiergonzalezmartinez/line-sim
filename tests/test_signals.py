@@ -1,10 +1,8 @@
 import unittest
 from collections import defaultdict
-from plantsim.model import simulate
 from plantsim.signals import telemetry, render_timeline, SIGNALS
 from plantsim.events import validate
 from tests.test_events import PLANT, RES, SCHEMA
-from plantsim.cli import load
 import os
 
 TL = telemetry(PLANT, RES)

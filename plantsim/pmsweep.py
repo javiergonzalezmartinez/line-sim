@@ -12,7 +12,6 @@ Not modelled: PM that restores only partly, condition-based triggers, spare part
 from __future__ import annotations
 
 import dataclasses
-import html as H
 from typing import List, Optional
 
 from .whatif import mean_ci, replicate

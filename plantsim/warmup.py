@@ -14,7 +14,6 @@ Not modelled: per-product series, a statistical test for the end of the transien
 from __future__ import annotations
 
 import dataclasses
-import html as H
 from typing import Dict, List
 
 from .model import simulate

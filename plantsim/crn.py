@@ -17,7 +17,7 @@ from __future__ import annotations
 import dataclasses
 import html as H
 import math
-from typing import Dict, List
+from typing import Dict, Optional
 
 from .whatif import metrics, t_quantile
 from .model import simulate
@@ -40,7 +40,7 @@ def check(a, b, n: int = 10) -> Dict:
     rb_same = _run(b, sa)
     rb_ind = _run(b, [b.seed + 1000 + i for i in range(n)])
     rows = {}
-    for k in ra[0]:
+    for k in (k for k in ra[0] if k in rb_same[0]):      # only metrics both scenarios have (tardiness needs due dates, CONWIP times need cards)
         xa, xs, xi = [r[k] for r in ra], [r[k] for r in rb_same], [r[k] for r in rb_ind]
         ma, va = _mv(xa); ms, vs = _mv(xs); mi, vi = _mv(xi)
         d = [y - x for x, y in zip(xa, xs)]
@@ -59,7 +59,7 @@ def check(a, b, n: int = 10) -> Dict:
     return {"n": n, "metrics": rows}
 
 
-def render_html(c: Dict, c2: Dict = None, title: str = "Same seeds or not? (synthetic)") -> str:
+def render_html(c: Dict, c2: Optional[Dict] = None, title: str = "Same seeds or not? (synthetic)") -> str:
     body = ""
     def cell(v):
         if v is None or v["ratio"] is None:

@@ -3,17 +3,19 @@
 Computed: KPI-001 Throughput, KPI-002 LeadTime, KPI-003 CycleTime, KPI-004 QueueWait, KPI-005 WIP,
 KPI-006 ResourceUtilization (time executing, from phase events), KPI-018 SensorGoodQuality (always 100%
 here by construction), KPI-026 ScrapRate (rejected lots / closed lots, lot basis).
-Not computed, because the event log has no basis: BlockingTime, StarvationTime, SetupFraction (changeover is
-before the traced start), DowntimeFraction, FirstPassYield, rework, inventory, messages and the GxP ones.
+The event log has no basis for the resource states (a changeover happens before the traced start), so `resource_kpis` takes
+them from the simulator's own counters and the page says so: KPI-007 BlockingTime, KPI-008 StarvationTime (idle), KPI-009
+SetupFraction, KPI-010 DowntimeFraction (breakdown repair + preventive maintenance), KPI-025 ReworkRate (repeated runs / runs).
+Not computed here: inventory, messages and the GxP ones.
 Window = plant.warmup .. plant.horizon (hours), like the simulator.
 """
 from __future__ import annotations
 
 from collections import defaultdict
 from datetime import datetime
-from typing import Dict, List
+from typing import List
 
-from .events import START, _iso
+from .events import _iso
 
 _T0 = datetime.fromisoformat(_iso(0.0).replace("Z", "+00:00"))
 
@@ -73,6 +75,29 @@ def kpis(plant, evs: List[dict], tele: List[dict] = ()) -> dict:
     return out
 
 
+def resource_kpis(plant, res) -> List[dict]:
+    """KPI-007 to KPI-010 and KPI-025 per process stage, as shares of servers x window. The states add up to 100%."""
+    out = []
+    for s, st in zip(plant.stages, res.stats):
+        if s.kind != "process" or s.rack:
+            continue
+        cap = st.servers * res.window
+        r = {"stage": s.name, "executing": st.busy / cap, "KPI-009 setup": st.setup / cap, "KPI-010 downtime": (st.repair + st.pm) / cap,
+             "KPI-007 blocked": st.blocked / cap, "material wait": st.short_hours / cap}
+        r["KPI-008 idle"] = max(0.0, 1.0 - sum(v for k, v in r.items() if k != "stage"))
+        r["KPI-025 rework"] = st.reruns / (st.batches + st.reruns) if st.batches else 0.0
+        out.append(r)
+    return out
+
+
+def _resource_table(rows: List[dict]) -> str:
+    from html import escape
+    cols = [c for c in rows[0] if c != "stage"]
+    body = "".join(f"<tr><td>{escape(r['stage'])}</td>" + "".join(f"<td>{r[c]:.1%}</td>" for c in cols) + "</tr>" for r in rows)
+    return ("<h3>Resource states (from the simulator's counters, not from the event log)</h3><table><tr><th>Stage</th>" + "".join(f"<th>{escape(c)}</th>" for c in cols)
+            + f"</tr>{body}</table><p>Shares of servers x window, 24 h a day; rework is repeated runs over all runs. Idle (starvation) includes the hours outside a stage's calendar.</p>")
+
+
 def render_html(k: dict, title: str = "KPIs from the event log (synthetic)") -> str:
     from html import escape
     rows = "".join(f"<tr><td>{escape(s['stage'])}</td><td>{s['lots']}</td><td>{s['queue_wait_h']:.1f}</td><td>{s['cycle_time_h']:.1f}</td>"
@@ -82,5 +107,5 @@ def render_html(k: dict, title: str = "KPIs from the event log (synthetic)") -> 
     return ('<!doctype html><html><head><meta charset="utf-8"><title>KPIs</title><style>body{font:13px system-ui,sans-serif;margin:16px;color:#111}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}'
             '.c{border:1px solid #dde3ea;border-top:3px solid #00857c;border-radius:8px;padding:8px 10px}.c small{display:block;color:#556}.c b{font-size:20px}table{border-collapse:collapse;width:100%;margin-top:14px}'
             'th{background:#0b1226;color:#fff;text-align:left;padding:5px 8px}td{padding:4px 8px;border-bottom:1px solid #dde3ea}.n{background:#fff4d6;border-left:4px solid #c98a00;padding:6px 10px;margin:8px 0}</style></head><body>'
-            f'<h2>{escape(title)}</h2><div class="n">Illustrative. Computed from events only; blocking, starvation, setup, yield are not derivable from this log. Synthetic data.</div><div class="g">{head}</div>'
-            f'<table><tr><th>Stage</th><th>Lots in window</th><th>Queue wait (h)</th><th>Cycle time (h)</th><th>Utilisation (executing)</th></tr>{rows}</table></body></html>')
+            f'<h2>{escape(title)}</h2><div class="n">Illustrative. Cards and first table: from the event log only. Synthetic data.</div><div class="g">{head}</div>'
+            f'<table><tr><th>Stage</th><th>Lots in window</th><th>Queue wait (h)</th><th>Cycle time (h)</th><th>Utilisation (executing)</th></tr>{rows}</table>' + (_resource_table(k["resources"]) if k.get("resources") else "") + '</body></html>')

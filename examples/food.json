@@ -1,0 +1,707 @@
+{
+ "note": "FICTITIOUS plant: yoghurt (milk intake, pasteurising, fermentation, filling, cold store). Generic process, illustrative numbers, not any real site.",
+ "about": {
+  "title": "Food: yoghurt",
+  "lot": "5,000 litres of milk, about 40,000 cups",
+  "unit": "cups",
+  "units_per_lot": 40000,
+  "lesson": "Fermentation takes seven hours and cannot be hurried: three tanks set the pace of the whole plant. One more tank does more than one more filler.",
+  "challenge": {
+   "points": 5,
+   "days": 2.7
+  },
+  "es": {
+   "title": "Alimentación: yogur",
+   "lot": "5.000 litros de leche, unas 40.000 tarrinas",
+   "unit": "tarrinas",
+   "lesson": "La fermentación dura siete horas y no se puede acelerar: tres tanques marcan el ritmo de toda la planta. Un tanque más ayuda más que otra llenadora.",
+   "names": {
+    "Plain": "natural",
+    "Strawberry": "fresa",
+    "Vanilla": "vainilla",
+    "Milk intake": "Recepción de leche",
+    "Milk silos": "Silos de leche",
+    "Process hall": "Pasteurización",
+    "Fermentation": "Fermentación",
+    "Mixing": "Enfriado y mezcla",
+    "Filling hall": "Llenado",
+    "End of line": "Paletizado",
+    "Cold store": "Cámara fría",
+    "Refrigerated shipping": "Expedición en frío",
+    "Tanker unloading": "Descarga de cisterna",
+    "Intake laboratory": "Laboratorio de recepción",
+    "Intake to silos": "Recepción a silos",
+    "Raw milk silos": "Silos de leche cruda",
+    "Silos to pasteuriser": "Silos a pasteurizador",
+    "Standardise and pasteurise": "Normalizado y pasteurizado",
+    "Pasteuriser to fermentation": "Pasteurizador a fermentación",
+    "Fermentation tanks": "Tanques de fermentación",
+    "Tanks to mixing": "Tanques a mezcla",
+    "Cooling and fruit mixing": "Enfriado y mezcla de fruta",
+    "Mixing to filling": "Mezcla a llenado",
+    "Cup filling": "Llenado de tarrinas",
+    "Filling to palletising": "Llenado a paletizado",
+    "Case packing and palletising": "Encajado y paletizado",
+    "Pallets to cold store": "Palés a cámara",
+    "Cooling to 4 °C": "Enfriado a 4 °C",
+    "Microbiology release": "Liberación microbiológica",
+    "Cold store to shipping": "Cámara a expedición",
+    "Refrigerated dispatch": "Salida refrigerada",
+    "Forklifts": "Carretillas"
+   }
+  }
+ },
+ "products": [
+  "Plain",
+  "Strawberry",
+  "Vanilla"
+ ],
+ "release_every": 2.3,
+ "horizon": 1176,
+ "warmup": 168,
+ "seed": 4,
+ "m_per_px": 0.25,
+ "speed_kmh": 7,
+ "handling_min": 4,
+ "fefo": {
+  "release": "Microbiology release",
+  "pick": "Refrigerated dispatch",
+  "shelf_days": [
+   25,
+   36
+  ],
+  "item": "finished lot"
+ },
+ "layout": [
+  {
+   "id": "intake",
+   "name": "Milk intake",
+   "x": 20,
+   "y": 20,
+   "w": 180,
+   "h": 100
+  },
+  {
+   "id": "silos",
+   "name": "Milk silos",
+   "x": 240,
+   "y": 20,
+   "w": 250,
+   "h": 100
+  },
+  {
+   "id": "proc",
+   "name": "Process hall",
+   "x": 530,
+   "y": 20,
+   "w": 190,
+   "h": 100
+  },
+  {
+   "id": "ferm",
+   "name": "Fermentation",
+   "x": 760,
+   "y": 20,
+   "w": 250,
+   "h": 100
+  },
+  {
+   "id": "mix",
+   "name": "Mixing",
+   "x": 800,
+   "y": 190,
+   "w": 210,
+   "h": 100
+  },
+  {
+   "id": "fill",
+   "name": "Filling hall",
+   "x": 520,
+   "y": 190,
+   "w": 240,
+   "h": 100
+  },
+  {
+   "id": "eol",
+   "name": "End of line",
+   "x": 310,
+   "y": 190,
+   "w": 170,
+   "h": 100
+  },
+  {
+   "id": "cold",
+   "name": "Cold store",
+   "x": 150,
+   "y": 360,
+   "w": 330,
+   "h": 110,
+   "style": "cold"
+  },
+  {
+   "id": "ship",
+   "name": "Refrigerated shipping",
+   "x": 520,
+   "y": 360,
+   "w": 220,
+   "h": 110
+  }
+ ],
+ "stages": [
+  {
+   "name": "Tanker unloading",
+   "kind": "process",
+   "loc": "intake",
+   "servers": 1,
+   "hours": 1.0,
+   "cv": 0.15,
+   "machine": "tanker",
+   "load": "tank",
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "PLC",
+     "src": "Weighbridge",
+     "text": "Tanker weighed: {w} kg sample weight (simulated)"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Intake pump",
+     "text": "Pump started, {lot}"
+    },
+    {
+     "at": 0.3,
+     "kind": "PLC",
+     "src": "Temperature probe",
+     "text": "Milk below 6 °C (simulated)"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Goods receipt posted against purchase order, MvT 101, into quality-inspection stock, doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Intake laboratory",
+   "kind": "process",
+   "loc": "intake",
+   "servers": 1,
+   "hours": 0.5,
+   "cv": 0.2,
+   "retest_p": 0.03,
+   "machine": "lab",
+   "events": [
+    {
+     "at": "start",
+     "kind": "QA",
+     "src": "Rapid test",
+     "text": "Antibiotic residue and acidity test of {lot}"
+    },
+    {
+     "at": "end",
+     "kind": "QA",
+     "src": "LIMS (simulated)",
+     "text": "Milk {lot} accepted"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Transfer posting quality inspection to unrestricted-use stock, MvT 321, doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Intake to silos",
+   "kind": "move",
+   "vehicle": "pipe",
+   "servers": 1,
+   "hours": 0.4,
+   "cv": 0.05,
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Intake valve",
+     "text": "Valve open, transfer of {lot} started"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Flow meter",
+     "text": "Transfer of {lot} complete, line empty"
+    }
+   ]
+  },
+  {
+   "name": "Raw milk silos",
+   "kind": "wait",
+   "loc": "silos",
+   "capacity": 4,
+   "hours": 6,
+   "cv": 0.3,
+   "machine": "silo",
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "PLC",
+     "src": "Silo level sensor",
+     "text": "Silo filling with {lot}"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Silo agitator",
+     "text": "{lot} ready for processing"
+    }
+   ]
+  },
+  {
+   "name": "Silos to pasteuriser",
+   "kind": "move",
+   "vehicle": "pipe",
+   "servers": 1,
+   "hours": 0.3,
+   "cv": 0.05,
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Silo valve",
+     "text": "Valve open, transfer of {lot} started"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Flow meter",
+     "text": "Transfer of {lot} complete, line empty"
+    }
+   ]
+  },
+  {
+   "name": "Standardise and pasteurise",
+   "kind": "process",
+   "loc": "proc",
+   "servers": 1,
+   "hours": 1.6,
+   "cv": 0.08,
+   "changeover": 0.5,
+   "breakdown_p": 0.03,
+   "repair": 1.5,
+   "machine": "pasteuriser",
+   "events": [
+    {
+     "at": "start",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Goods issue to production order, MvT 261, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Pasteuriser",
+     "text": "Recipe loaded for {p}"
+    },
+    {
+     "at": 0.3,
+     "kind": "PLC",
+     "src": "Holding tube",
+     "text": "Temperature and holding time reached (critical control point, simulated)"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Pasteuriser",
+     "text": "Run complete, rinse started"
+    }
+   ]
+  },
+  {
+   "name": "Pasteuriser to fermentation",
+   "kind": "move",
+   "vehicle": "pipe",
+   "servers": 1,
+   "hours": 0.3,
+   "cv": 0.05,
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Fermentation valve",
+     "text": "Valve open, transfer of {lot} started"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Flow meter",
+     "text": "Transfer of {lot} complete, line empty"
+    }
+   ]
+  },
+  {
+   "name": "Fermentation tanks",
+   "kind": "wait",
+   "loc": "ferm",
+   "capacity": 3,
+   "hours": 7,
+   "cv": 0.07,
+   "machine": "fermenter",
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "PLC",
+     "src": "Dosing pump",
+     "text": "Culture added to {lot}"
+    },
+    {
+     "at": 0.5,
+     "kind": "PLC",
+     "src": "pH probe",
+     "text": "pH falling as expected (simulated)"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "pH probe",
+     "text": "Target pH reached, cooling requested"
+    }
+   ]
+  },
+  {
+   "name": "Tanks to mixing",
+   "kind": "move",
+   "vehicle": "pipe",
+   "servers": 1,
+   "hours": 0.3,
+   "cv": 0.05,
+   "buffer": 0,
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Tank valve",
+     "text": "Valve open, transfer of {lot} started"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Flow meter",
+     "text": "Transfer of {lot} complete, line empty"
+    }
+   ]
+  },
+  {
+   "name": "Cooling and fruit mixing",
+   "kind": "process",
+   "loc": "mix",
+   "servers": 1,
+   "hours": 1.3,
+   "cv": 0.1,
+   "changeover": 0.6,
+   "buffer": 1,
+   "breakdown_p": 0.02,
+   "repair": 1,
+   "machine": "mixer",
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Mixer",
+     "text": "Fruit dosing for {p}"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Mixer",
+     "text": "{lot} below 20 °C, ready to fill"
+    }
+   ]
+  },
+  {
+   "name": "Mixing to filling",
+   "kind": "move",
+   "vehicle": "pipe",
+   "servers": 1,
+   "hours": 0.2,
+   "cv": 0.05,
+   "buffer": 0,
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Filler valve",
+     "text": "Valve open, transfer of {lot} started"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Flow meter",
+     "text": "Transfer of {lot} complete, line empty"
+    }
+   ]
+  },
+  {
+   "name": "Cup filling",
+   "kind": "process",
+   "loc": "fill",
+   "servers": 2,
+   "hours": 3.4,
+   "cv": 0.1,
+   "changeover": 1.0,
+   "breakdown_p": 0.2,
+   "repair": 0.6,
+   "buffer": 1,
+   "machine": "filler",
+   "load": "cases",
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Filler",
+     "text": "Line started for {p}"
+    },
+    {
+     "at": 0.2,
+     "kind": "PLC",
+     "src": "Date coder",
+     "text": "Lot and best-before date printed"
+    },
+    {
+     "at": 0.5,
+     "kind": "PLC",
+     "src": "Metal detector",
+     "text": "Test piece rejected as expected (simulated)"
+    },
+    {
+     "at": 0.7,
+     "kind": "PLC",
+     "src": "Checkweigher",
+     "text": "Net weight inside limits (simulated)"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Production order confirmation: filling, doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Filling to palletising",
+   "kind": "move",
+   "vehicle": "conveyor",
+   "servers": 3,
+   "hours": 0.2,
+   "cv": 0.05,
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Tray conveyor",
+     "text": "Conveyor running, {lot} on the belt"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Tray conveyor",
+     "text": "{lot} at the end of the belt"
+    }
+   ]
+  },
+  {
+   "name": "Case packing and palletising",
+   "kind": "process",
+   "loc": "eol",
+   "servers": 1,
+   "hours": 1.5,
+   "cv": 0.1,
+   "breakdown_p": 0.08,
+   "repair": 0.5,
+   "machine": "palletiser",
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Case packer",
+     "text": "Cases erected for {lot}"
+    },
+    {
+     "at": 0.8,
+     "kind": "PLC",
+     "src": "Stretch wrapper",
+     "text": "Pallets wrapped"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Pallet labeller",
+     "text": "Serial shipping container codes printed (GS1 concept, simulated)"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Goods receipt for production order, MvT 101, into quality-inspection stock, doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Pallets to cold store",
+   "kind": "move",
+   "pool": "Forklifts",
+   "servers": 2,
+   "cv": 0.25,
+   "events": [
+    {
+     "at": "start",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order created: end of line to cold store, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Pallets of {lot} picked up"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Pallets of {lot} set down"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order confirmed"
+    }
+   ]
+  },
+  {
+   "name": "Cooling to 4 °C",
+   "kind": "wait",
+   "loc": "cold",
+   "hours": 12,
+   "cv": 0.1,
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "PLC",
+     "src": "Cold store probe",
+     "text": "{lot} entered at 18 °C (simulated)"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Cold store probe",
+     "text": "{lot} at 4 °C (simulated)"
+    }
+   ]
+  },
+  {
+   "name": "Microbiology release",
+   "kind": "hold",
+   "loc": "cold",
+   "p": 1,
+   "hours": 36,
+   "cv": 0.08,
+   "reject_p": 0.012,
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "QA",
+     "src": "LIMS (simulated)",
+     "text": "Samples of {lot} incubating, stock blocked"
+    },
+    {
+     "at": "end",
+     "kind": "QA",
+     "src": "LIMS (simulated)",
+     "text": "{lot} released",
+     "if": "ok"
+    },
+    {
+     "at": "end",
+     "kind": "QA",
+     "src": "LIMS (simulated)",
+     "text": "{lot} REJECTED",
+     "if": "rejected"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Transfer posting quality inspection to unrestricted-use stock, MvT 321, doc {doc}",
+     "if": "ok"
+    }
+   ]
+  },
+  {
+   "name": "Cold store to shipping",
+   "kind": "move",
+   "pool": "Forklifts",
+   "servers": 2,
+   "cv": 0.25,
+   "events": [
+    {
+     "at": "start",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order created: cold store to shipping, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Pallets of {lot} picked up"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Pallets of {lot} set down"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order confirmed"
+    }
+   ]
+  },
+  {
+   "name": "Refrigerated dispatch",
+   "kind": "wave",
+   "loc": "ship",
+   "waves": [
+    5,
+    13,
+    20
+   ],
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Outbound delivery created, doc {doc}"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Scanner at truck door",
+     "text": "Pallets of {lot} scanned onto truck"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Goods issue posted for outbound delivery, doc {doc}"
+    }
+   ]
+  }
+ ]
+}

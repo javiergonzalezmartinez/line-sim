@@ -8,7 +8,6 @@ but this panel does not: the page says so. Own code, no network. Synthetic."""
 from __future__ import annotations
 
 import json
-from bisect import bisect_right
 
 from .events import events
 from .handling import handling
@@ -42,7 +41,8 @@ function twDraw(){const t=T+t0,S=TW.series,c=k=>twCount(S[k],t);
 """
 
 
-def build(plant, cfg: dict, title: str = "Digital twin dashboard (fictitious pharma plant)") -> str:
+def build(plant, cfg: dict, title: str = "") -> str:
+    title = title or "Digital twin dashboard (fictitious " + ((plant.about or {}).get("title") or "pharma plant") + ")"
     r = simulate(plant)
     cj = lambda k: cfg.get(k)
     plant_ev = events(plant, r)

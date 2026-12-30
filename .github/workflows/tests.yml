@@ -1,0 +1,42 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04          # still offers Python 3.9, the oldest version supported here
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Lint
+        run: |
+          pip install --quiet ruff
+          ruff check .
+      - name: Python tests
+        run: python3 -m unittest discover -s tests -t .
+      - name: Browser engine tests
+        run: node --test tests/*.test.js
+      - name: Install and run as a package
+        run: |
+          pip install --quiet .
+          cd /tmp && plantsim "$GITHUB_WORKSPACE/examples/pharma_flow.json" --view3d plant3d.html --kpis kpis.html

@@ -1,7 +1,7 @@
 // Cross-check of the JS engine against the Python model. Run: node --test tests/
 const test = require('node:test'), assert = require('node:assert');
 const { spawnSync } = require('node:child_process'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { simulate } = require('../plantsim/engine.js');
+const { simulate, levers, nominalLoads } = require('../plantsim/engine.js');
 const cfg = () => JSON.parse(fs.readFileSync(path.join(__dirname, '../examples/pharma_flow.json'), 'utf8'));
 const tmp = path.join(os.tmpdir(), 'plantsim_ref.json');
 const r = spawnSync('python3', ['-m', 'tests.dump_ref', tmp], { cwd: path.join(__dirname, '..') });
@@ -86,4 +86,106 @@ test('material shortage delays the start but is not working time (JS, both engin
   assert.ok(Math.abs(simulate(mk(false)).leadDays * 24 - 7) < 0.8);
   assert.ok(Math.abs(simulate(mk(true)).leadDays * 24 - 7) < 0.8);
   assert.throws(() => simulate({ stages: [{ name: 'x', kind: 'wave', waves: [8], shortage_p: 0.5 }], products: ['A'], release_every: 10, horizon: 500, warmup: 0 }));
+});
+
+for (const f of ref.features) test('same lots at the same time as Python: ' + f.name, () => {
+  const j = simulate(f.config), near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-6, `${what}: ${a} vs ${b}`);
+  assert.strictEqual(j.batches.length, f.done.length);
+  f.done.forEach((d, i) => near(j.batches[i].d, d, `lot ${i}`));
+  near(j.leadDays, f.lt, 'lead time'); assert.strictEqual(j.bottleneck, f.bottleneck);
+  for (const key of ['setup', 'pm', 'blocked', 'wait']) f[key].forEach((v, k) => near(j.stats[k][key], v, `${key} of stage ${k}`));
+});
+
+test('wear, maintenance and yield: means over 30 seeds agree with Python', () => {
+  const r = ref.noisy, m = { tp: 0, repair: 0, low: 0, pm: 0 };
+  for (let s = 1; s <= r.n; s++) {
+    const p = JSON.parse(JSON.stringify(r.config)); p.seed = s; const j = simulate(p), sum = k => j.stats.reduce((a, x) => a + x[k], 0);
+    m.tp += j.throughput / r.n; for (const k of ['repair', 'low', 'pm']) m[k] += sum(k) / r.n;
+  }
+  for (const [k, tol] of [['tp', 0.04], ['repair', 0.12], ['low', 0.12], ['pm', 0.04]]) assert.ok(r[k] > 0 && Math.abs(m[k] / r[k] - 1) < tol, `${k}: ${m[k]} vs ${r[k]}`);
+});
+
+test('the trace says which unit did what: no overlaps, and the segments add up to the statistics', () => {
+  for (const name of ['pharma_flow', 'pharma_buffers', 'pm_b', 'dispatch_same_product']) {
+    const p = JSON.parse(fs.readFileSync(path.join(__dirname, '../examples', name + '.json'), 'utf8')), j = simulate(p), units = {}, sums = {};
+    for (const b of j.batches) for (const [k, a, s, e, leave, unit, seized, seg] of b.t) {
+      if (unit == null) continue;
+      assert.ok(a <= seized && seized <= s && s <= e && e <= leave);
+      (units[(p.stages[k].pool || k) + '/' + unit] ||= []).push([seized, leave]);
+      let t = seized; for (const [kind, x, y] of seg) { assert.ok(Math.abs(x - t) < 1e-9); t = y; const w = Math.min(y, p.horizon) - Math.max(x, p.warmup); if (w > 0) sums[k + kind] = (sums[k + kind] || 0) + w; }
+      assert.ok(Math.abs(t - e) < 1e-9);
+    }
+    for (const u of Object.values(units)) { u.sort((x, y) => x[0] - y[0] || x[1] - y[1]); for (let i = 1; i < u.length; i++) assert.ok(u[i][0] >= u[i - 1][1] - 1e-9, name); }
+    j.stats.forEach((st, k) => { for (const kind of ['busy', 'setup', 'repair', 'pm']) if (p.stages[k].kind !== 'hold') assert.ok(Math.abs((sums[k + kind] || 0) - st[kind]) < 1e-6, `${name} ${k} ${kind}`); });
+  }
+});
+
+test('bad settings are refused instead of ignored', () => {
+  const mk = o => () => simulate(Object.assign(cfg(), o));
+  assert.throws(mk({ dispatch: 'lifo' })); assert.throws(mk({ dispatch: 'edd' })); assert.throws(mk({ conwip: 0 }));
+});
+
+for (const r of ref.plants) test('shipped plant, same as Python: ' + r.name, () => {
+  const j = simulate(JSON.parse(JSON.stringify(r.calm))); r.done.forEach((d, i) => assert.ok(Math.abs(j.batches[i].d - d) < 1e-6, `lot ${i}: ${j.batches[i].d} vs ${d}`));
+  let tp = 0, lt = 0; for (let s = 1; s <= 20; s++) { const p = JSON.parse(JSON.stringify(r.config)); p.seed = s; const x = simulate(p); tp += x.throughput / 20; lt += x.leadDays / 20; }
+  assert.ok(Math.abs(tp / r.tp - 1) < 0.04 && Math.abs(lt / r.lt - 1) < 0.08, `throughput ${tp} vs ${r.tp}, lead time ${lt} vs ${r.lt}`);
+  const copy = () => JSON.parse(JSON.stringify(r.config)), l = nominalLoads(copy());
+  assert.deepStrictEqual(Object.keys(l), Object.keys(r.loads)); for (const k in l) assert.ok(Math.abs(l[k].total - r.loads[k].total) < 1e-9, k);
+  const list = levers(copy()); assert.deepStrictEqual(list.map(x => [x.kind, x.at, x.label]), r.levers); list.forEach(x => simulate(x.plant));
+});
+
+// ---- the 3D page's own modules
+const LOTLOG = require('../plantsim/view3d/lotlog.js'), pdf = require('../plantsim/view3d/pdf.js'), { leadSplit } = require('../plantsim/engine.js');
+const plant = n => JSON.parse(fs.readFileSync(path.join(__dirname, `../examples/${n}.json`), 'utf8'));
+
+test('a plant from a log: the page and Python estimate the same from the same file', () => {
+  for (const [n, x] of Object.entries(ref.logs)) {
+    const rows = LOTLOG.read(x.csv), c = LOTLOG.fit(rows), s = LOTLOG.stats(rows, c);
+    assert.strictEqual(c.stages.length, x.cfg.stages.length, n);
+    c.stages.forEach((a, i) => { const b = x.cfg.stages[i]; assert.deepStrictEqual(Object.keys(a).sort(), Object.keys(b).sort(), n + ' ' + b.name); for (const k in b) if (typeof b[k] === 'number') assert.ok(Math.abs(a[k] - b[k]) < .002, `${n} ${b.name} ${k}: ${a[k]} vs ${b[k]}`); else if (k !== 'name' || b.kind !== 'wait') assert.deepStrictEqual(a[k], b[k], n + ' ' + b.name); });
+    assert.deepStrictEqual([c.products, c.release_every, c.horizon, c._estimates.length], [x.cfg.products, x.cfg.release_every, x.cfg.horizon, x.cfg._estimates.length], n);
+    assert.ok(Math.abs(s.lead - x.real.lead) < 1e-6 && Math.abs(s.thr - x.real.thr) < 1e-6, n);
+  }
+});
+
+test('a log written by the page gives back machines and changeovers', () => {
+  const P = plant('home_care'), text = LOTLOG.write(P, simulate(P)), got = Object.fromEntries(LOTLOG.fit(LOTLOG.read(text)).stages.map(s => [s.name, s]));
+  for (const s of P.stages.filter(s => s.kind === 'process' && s.capacity == null)) { assert.strictEqual(got[s.name].servers, s.servers || 1, s.name); assert.ok(Math.abs((got[s.name].changeover || 0) - (s.changeover || 0)) <= .1 * Math.max(1, s.changeover || 0), s.name); }
+});
+
+test('log reader: tabs, accents, dates, repeated rows and errors in words', () => {
+  const row = i => [`L${i}`, 'Añil', 'Mezcla', 'M1', `${1 + i}/03/26 08:00`, `${1 + i}/03/2026 08:45:00`].join('\t'), head = ['Nº de lote', 'Producto', 'Etapa', 'Máquina', 'Fecha de inicio', 'Fecha de fin'].join('\t');
+  const r = LOTLOG.read([head, ...Array.from({ length: 12 }, (_, i) => row(i)), row(3), ''].join('\r\n')); assert.strictEqual(r.length, 12); assert.deepStrictEqual([r[1].start - r[0].start, r[0].end - r[0].start, r[0].resource], [24, .75, 'M1']);
+  for (const [t, words] of [['a;b\n1;2', /Falta la columna «lote»/], ['lote;etapa;inicio;fin\nL1;A;ayer;2', /Fila 2: «ayer» no es una fecha/], ['lote;etapa;inicio;fin\nL1;A;31/02/2026 08:00;2', /no es una fecha/], ['lote;etapa;inicio;fin\nL1;A;5;2', /termina antes/], ['lote;etapa;inicio;fin\nL1;A;1;2', /al menos 10 lotes/], ['', /Falta la columna/]]) assert.throws(() => LOTLOG.read(t), words);
+});
+
+test('where the lead time goes: the parts add up, and match Python without randomness', () => {
+  const P = cfg(); P.seed = 1; P.stages.forEach(s => { s.cv = 0; s.breakdown_p = 0; s.retest_p = 0; if (s.kind === 'hold') s.p = 0; }); const s = leadSplit(P, simulate(P)), names = { work: 'trabajo', queue: 'cola', wait: 'espera', move: 'transporte', block: 'bloqueo' };
+  assert.ok(Math.abs(Object.values(s.parts).reduce((a, b) => a + b, 0) - s.total) < 1e-6); assert.strictEqual(s.n, ref.split.lots); for (const k in names) assert.ok(Math.abs(s.parts[k] / s.n - ref.split.parts[names[k]]) < 1e-6, k);
+});
+
+test('PDF: every offset of the index points at its object, and accents survive', () => {
+  const d = pdf('Prueba'); d.text(48, 60, 'Añadir (uno) \\ − 5 € ▲', { bold: true }); d.page(); d.rect(1, 2, 3, 4, '#ff0000'); const t = Buffer.from(d.bytes()).toString('latin1'), n = +t.match(/xref\n0 (\d+)/)[1];
+  assert.strictEqual(+t.match(/startxref\n(\d+)/)[1], t.indexOf('xref\n0')); [...t.matchAll(/(\d{10}) 00000 n/g)].forEach((m, i) => assert.ok(t.slice(+m[1]).startsWith(`${i + 1} 0 obj`))); assert.strictEqual([...t.matchAll(/ 0 obj/g)].length, n - 1);
+  assert.ok(t.includes('(A\\361adir \\(uno\\) \\\\ \\226 5 \\200 ?) Tj')); assert.ok(t.includes('/Count 2'));
+  for (const m of t.matchAll(/\/Length (\d+) >>\nstream\n([\s\S]*?)\nendstream/g)) assert.strictEqual(m[2].length, +m[1]); assert.ok(d.wrap('una frase bastante larga que no cabe', 60, 10).length > 2);
+});
+
+test('challenge of each factory: it can be won, no single change wins it, and most combinations do not', () => {
+  const COST = { add: 3, hours24: 3, setup: 2, repair: 2, wait: 2, rule: 1 }, mean = (P, n) => { let a = 0; for (let i = 0; i < n; i++) { const q = JSON.parse(JSON.stringify(P)); q.seed = P.seed + i; a += simulate(q).leadDays; } return a / n; };
+  const known = { pharma_flow: ['hours24|', 'wait|Quarantine (waiting for QC)'], automotive: ['setup|Stamping', 'rule|', 'wait|Coil store wait'], food: ['add|Fermentation tanks', 'wait|Microbiology release'], home_care: ['setup|Bottling lines', 'rule|', 'wait|Warehouse stay'] };
+  for (const [n, keys] of Object.entries(known)) {
+    const P = plant(n), { points, days } = P.about.challenge, find = (q, k) => levers(q).find(l => l.kind + '|' + l.at === k); let q = P, cost = 0; for (const k of keys) { q = find(q, k).plant; cost += COST[k.split('|')[0]]; }
+    assert.ok(cost <= points, n); assert.ok(mean(q, 12) <= days, `${n}: ${mean(q, 12)}`); for (const l of levers(P)) if (l.kind in COST) assert.ok(mean(l.plant, 3) > days, `${n}: ${l.kind} ${l.at} alone`);
+  }
+});
+
+test('Excel workbooks: the page reads the same cells as Python, and finds the sheet and the header', async () => {
+  for (const b of ref.books) { const raw = new Uint8Array(Buffer.from(b.raw, 'base64')); assert.deepStrictEqual(await LOTLOG.sheets(raw), b.sheets); const r = LOTLOG.read(await LOTLOG.book(raw)); assert.strictEqual(r.length, 12); assert.ok(Math.abs(r[0].end - r[0].start - .75) < 1e-6); }
+  await assert.rejects(() => LOTLOG.sheets(new Uint8Array([80, 75, 3, 4, ...Array(40).fill(0)])), /dañado/);
+});
+
+test('lots in the plant at regular moments', () => {
+  const { wipSeries } = require('../plantsim/engine.js'), r = simulate(plant('automotive')), from = 370, step = 6;
+  wipSeries(r, { from, step, n: 60 }).forEach((w, i) => { const t = from + i * step; assert.strictEqual(w, r.batches.filter(b => b.r <= t && (b.d == null || b.d > t)).length); });
 });

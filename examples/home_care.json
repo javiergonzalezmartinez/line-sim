@@ -1,0 +1,713 @@
+{
+ "note": "FICTITIOUS plant: liquid detergents (dosing, mixing, storage tanks, bottling, warehouse). Generic process, invented names, illustrative numbers. Not any real company, brand or site.",
+ "about": {
+  "title": "Home care: liquid detergents",
+  "lot": "one mix of 10,000 litres, about 8,000 bottles",
+  "unit": "bottles",
+  "units_per_lot": 8000,
+  "lesson": "The mixers look busy, but they wait for the bottling lines, which lose time rinsing between products. One more mixer changes little; a faster change does.",
+  "challenge": {
+   "points": 5,
+   "days": 2.15
+  },
+  "es": {
+   "title": "Hogar: detergentes líquidos",
+   "lot": "una mezcla de 10.000 litros, unas 8.000 botellas",
+   "unit": "botellas",
+   "lesson": "Los mezcladores parecen ocupados, pero esperan a las líneas de llenado, que pierden tiempo enjuagando entre productos. Otro mezclador apenas cambia nada; un cambio más rápido, sí.",
+   "names": {
+    "Laundry liquid": "detergente",
+    "Softener": "suavizante",
+    "Floor cleaner": "friegasuelos",
+    "Dish liquid": "lavavajillas",
+    "Goods dock": "Muelle",
+    "Raw materials": "Materias primas",
+    "Dosing": "Dosificación",
+    "Mixing hall": "Mezcla",
+    "Storage tanks": "Tanques",
+    "Bottling hall": "Llenado",
+    "End of line": "Paletizado",
+    "Warehouse": "Almacén",
+    "Shipping": "Expedición",
+    "Raw-material receipt": "Recepción de materias primas",
+    "Dock to raw materials": "Muelle a materias primas",
+    "Raw-material check": "Control de materias primas",
+    "Raw materials to dosing": "Materias primas a dosificación",
+    "Dosing of perfume, dye and enzymes": "Dosificación de perfume, color y enzimas",
+    "Dosing to mixing": "Dosificación a mezcla",
+    "Mixers": "Mezcladores",
+    "Mix quality check": "Control de la mezcla",
+    "Mixers to storage tanks": "Mezcla a tanques",
+    "Tank farm": "Tanques pulmón",
+    "Tanks to bottling": "Tanques a llenado",
+    "Bottling lines": "Líneas de llenado",
+    "Bottling to palletising": "Llenado a paletizado",
+    "Case packing and palletising": "Encajado y paletizado",
+    "Pallets to warehouse": "Palés a almacén",
+    "Warehouse stay": "Estancia en almacén",
+    "Quality hold": "Retención de calidad",
+    "Warehouse to shipping": "Almacén a expedición",
+    "Dispatch": "Expedición",
+    "Forklifts": "Carretillas",
+    "AGVs": "AGV"
+   }
+  }
+ },
+ "products": [
+  "Laundry liquid",
+  "Softener",
+  "Floor cleaner",
+  "Dish liquid"
+ ],
+ "release_every": 2,
+ "horizon": 1176,
+ "warmup": 168,
+ "seed": 9,
+ "m_per_px": 0.3,
+ "speed_kmh": 7,
+ "handling_min": 5,
+ "layout": [
+  {
+   "id": "dock",
+   "name": "Goods dock",
+   "x": 20,
+   "y": 20,
+   "w": 150,
+   "h": 100
+  },
+  {
+   "id": "rm",
+   "name": "Raw materials",
+   "x": 210,
+   "y": 20,
+   "w": 240,
+   "h": 100,
+   "style": "store"
+  },
+  {
+   "id": "dose",
+   "name": "Dosing",
+   "x": 490,
+   "y": 20,
+   "w": 170,
+   "h": 100
+  },
+  {
+   "id": "mix",
+   "name": "Mixing hall",
+   "x": 700,
+   "y": 20,
+   "w": 300,
+   "h": 100
+  },
+  {
+   "id": "tanks",
+   "name": "Storage tanks",
+   "x": 750,
+   "y": 190,
+   "w": 250,
+   "h": 100
+  },
+  {
+   "id": "fill",
+   "name": "Bottling hall",
+   "x": 420,
+   "y": 190,
+   "w": 290,
+   "h": 100
+  },
+  {
+   "id": "eol",
+   "name": "End of line",
+   "x": 190,
+   "y": 190,
+   "w": 190,
+   "h": 100
+  },
+  {
+   "id": "wh",
+   "name": "Warehouse",
+   "x": 60,
+   "y": 360,
+   "w": 380,
+   "h": 110,
+   "style": "store"
+  },
+  {
+   "id": "ship",
+   "name": "Shipping",
+   "x": 480,
+   "y": 360,
+   "w": 220,
+   "h": 110
+  }
+ ],
+ "stages": [
+  {
+   "name": "Raw-material receipt",
+   "kind": "process",
+   "loc": "dock",
+   "servers": 2,
+   "hours": 0.9,
+   "cv": 0.25,
+   "machine": "dock",
+   "load": "ibc",
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "PLC",
+     "src": "Dock door sensor",
+     "text": "Door open, truck present"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Barcode scanner",
+     "text": "Container label scanned, {lot}"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Goods receipt registered for {lot}"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Goods receipt posted against purchase order, MvT 101, doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Dock to raw materials",
+   "kind": "move",
+   "pool": "Forklifts",
+   "servers": 2,
+   "cv": 0.25,
+   "events": [
+    {
+     "at": "start",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order created: dock to raw materials, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Containers of {lot} picked up"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Containers of {lot} set down"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order confirmed"
+    }
+   ]
+  },
+  {
+   "name": "Raw-material check",
+   "kind": "wait",
+   "loc": "rm",
+   "hours": 12,
+   "cv": 0.3,
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "QA",
+     "src": "LIMS (simulated)",
+     "text": "Identity check requested for {lot}"
+    },
+    {
+     "at": "end",
+     "kind": "QA",
+     "src": "LIMS (simulated)",
+     "text": "{lot} accepted"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Transfer posting quality inspection to unrestricted-use stock, MvT 321, doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Raw materials to dosing",
+   "kind": "move",
+   "pool": "Forklifts",
+   "servers": 2,
+   "cv": 0.25,
+   "events": [
+    {
+     "at": "start",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order created: raw materials to dosing, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Containers of {lot} picked up"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Containers of {lot} set down"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order confirmed"
+    }
+   ]
+  },
+  {
+   "name": "Dosing of perfume, dye and enzymes",
+   "kind": "process",
+   "loc": "dose",
+   "servers": 1,
+   "hours": 1.2,
+   "cv": 0.15,
+   "changeover": 0.3,
+   "machine": "dispensing",
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Dosing scale",
+     "text": "Tare done, small ingredients of {lot}"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Dosing scale",
+     "text": "All weights inside tolerance (simulated)"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Goods issue to production order, MvT 261, doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Dosing to mixing",
+   "kind": "move",
+   "pool": "Forklifts",
+   "servers": 2,
+   "cv": 0.25,
+   "events": [
+    {
+     "at": "start",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order created: dosing to mixing, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Kit of {lot} picked up"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Kit of {lot} set down"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order confirmed"
+    }
+   ]
+  },
+  {
+   "name": "Mixers",
+   "kind": "process",
+   "loc": "mix",
+   "servers": 2,
+   "hours": 3.3,
+   "cv": 0.1,
+   "changeover": 0.7,
+   "breakdown_p": 0.04,
+   "repair": 1.5,
+   "machine": "mixer",
+   "load": "tank",
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Mixer",
+     "text": "Water and surfactants dosed, recipe {p}"
+    },
+    {
+     "at": 0.5,
+     "kind": "PLC",
+     "src": "Viscometer",
+     "text": "Viscosity rising as expected (simulated)"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Mixer",
+     "text": "Mix of {lot} complete"
+    }
+   ]
+  },
+  {
+   "name": "Mix quality check",
+   "kind": "process",
+   "loc": "mix",
+   "servers": 1,
+   "hours": 0.8,
+   "cv": 0.2,
+   "retest_p": 0.07,
+   "machine": "lab",
+   "events": [
+    {
+     "at": "start",
+     "kind": "QA",
+     "src": "Laboratory",
+     "text": "pH, viscosity and colour of {lot}"
+    },
+    {
+     "at": "end",
+     "kind": "QA",
+     "src": "Laboratory",
+     "text": "{lot} approved for bottling"
+    }
+   ]
+  },
+  {
+   "name": "Mixers to storage tanks",
+   "kind": "move",
+   "vehicle": "pipe",
+   "servers": 1,
+   "hours": 0.4,
+   "cv": 0.05,
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Mixer valve",
+     "text": "Valve open, transfer of {lot} started"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Flow meter",
+     "text": "Transfer of {lot} complete, line empty"
+    }
+   ]
+  },
+  {
+   "name": "Tank farm",
+   "kind": "wait",
+   "loc": "tanks",
+   "capacity": 4,
+   "hours": 2.5,
+   "cv": 0.3,
+   "machine": "silo",
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "PLC",
+     "src": "Tank level sensor",
+     "text": "Tank filling with {lot}"
+    }
+   ]
+  },
+  {
+   "name": "Tanks to bottling",
+   "kind": "move",
+   "vehicle": "pipe",
+   "servers": 1,
+   "hours": 0.3,
+   "cv": 0.05,
+   "buffer": 0,
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Tank valve",
+     "text": "Valve open, transfer of {lot} started"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Flow meter",
+     "text": "Transfer of {lot} complete, line empty"
+    }
+   ]
+  },
+  {
+   "name": "Bottling lines",
+   "kind": "process",
+   "loc": "fill",
+   "servers": 3,
+   "hours": 4.7,
+   "cv": 0.12,
+   "changeover": 1.6,
+   "breakdown_p": 0.3,
+   "repair": 0.5,
+   "buffer": 1,
+   "machine": "filler",
+   "load": "cases",
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Filler",
+     "text": "Line started for {p}"
+    },
+    {
+     "at": 0.2,
+     "kind": "PLC",
+     "src": "Capper",
+     "text": "Cap torque inside limits (simulated)"
+    },
+    {
+     "at": 0.4,
+     "kind": "PLC",
+     "src": "Label camera",
+     "text": "Front and back labels match {p}"
+    },
+    {
+     "at": 0.6,
+     "kind": "PLC",
+     "src": "Checkweigher",
+     "text": "Net content inside limits (simulated)"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Production order confirmation: bottling, doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Bottling to palletising",
+   "kind": "move",
+   "vehicle": "conveyor",
+   "servers": 4,
+   "hours": 0.2,
+   "cv": 0.05,
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Case conveyor",
+     "text": "Conveyor running, {lot} on the belt"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Case conveyor",
+     "text": "{lot} at the end of the belt"
+    }
+   ]
+  },
+  {
+   "name": "Case packing and palletising",
+   "kind": "process",
+   "loc": "eol",
+   "servers": 2,
+   "hours": 2.3,
+   "cv": 0.1,
+   "breakdown_p": 0.1,
+   "repair": 0.6,
+   "machine": "palletiser",
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Case packer",
+     "text": "Cases erected for {lot}"
+    },
+    {
+     "at": 0.8,
+     "kind": "PLC",
+     "src": "Stretch wrapper",
+     "text": "Pallets wrapped"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Pallet labeller",
+     "text": "Serial shipping container codes printed (GS1 concept, simulated)"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Goods receipt for production order, MvT 101, doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Pallets to warehouse",
+   "kind": "move",
+   "pool": "AGVs",
+   "servers": 2,
+   "cv": 0.2,
+   "vehicle": "agv",
+   "events": [
+    {
+     "at": "start",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order created: end of line to warehouse, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "AGV",
+     "text": "Pallets of {lot} picked up"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "AGV",
+     "text": "Pallets of {lot} set down"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order confirmed"
+    }
+   ]
+  },
+  {
+   "name": "Warehouse stay",
+   "kind": "wait",
+   "loc": "wh",
+   "hours": 20,
+   "cv": 0.4,
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Putaway confirmed for {lot}"
+    }
+   ]
+  },
+  {
+   "name": "Quality hold",
+   "kind": "hold",
+   "loc": "wh",
+   "p": 0.05,
+   "hours": 12,
+   "cv": 0.4,
+   "window": [
+    8,
+    17
+   ],
+   "workdays": 5,
+   "reject_p": 0.2,
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "QA",
+     "src": "QA (simulated)",
+     "text": "{lot} blocked: complaint sample check"
+    },
+    {
+     "at": "end",
+     "kind": "QA",
+     "src": "QA (simulated)",
+     "text": "{lot} released",
+     "if": "ok"
+    },
+    {
+     "at": "end",
+     "kind": "QA",
+     "src": "QA (simulated)",
+     "text": "{lot} REJECTED",
+     "if": "rejected"
+    }
+   ]
+  },
+  {
+   "name": "Warehouse to shipping",
+   "kind": "move",
+   "pool": "AGVs",
+   "servers": 2,
+   "cv": 0.2,
+   "vehicle": "agv",
+   "events": [
+    {
+     "at": "start",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order created: warehouse to shipping, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "AGV",
+     "text": "Pallets of {lot} picked up"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "AGV",
+     "text": "Pallets of {lot} set down"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order confirmed"
+    }
+   ]
+  },
+  {
+   "name": "Dispatch",
+   "kind": "wave",
+   "loc": "ship",
+   "waves": [
+    7,
+    11,
+    15,
+    19
+   ],
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Outbound delivery created, doc {doc}"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Scanner at truck door",
+     "text": "Pallets of {lot} scanned onto truck"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Goods issue posted for outbound delivery, doc {doc}"
+    }
+   ]
+  }
+ ]
+}

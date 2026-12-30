@@ -33,7 +33,6 @@ def sweep(plant, cards: List[Optional[int]], n: int = 8) -> List[dict]:
 
 def render_html(rows: List[dict]) -> str:
     W, Hh, L, B = 700, 260, 60, 34
-    num = [r for r in rows if r["cards"] is not None]
     thr_max = max(r["thr"][2] for r in rows) * 1.08
     X = lambda i: L + (W - L - 60) * i / max(len(rows) - 1, 1)
     Y = lambda v: 14 + (Hh - B - 14) * (1 - v / thr_max)

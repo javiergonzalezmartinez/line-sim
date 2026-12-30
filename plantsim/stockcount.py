@@ -47,7 +47,7 @@ def sweep(plant, ts: List[float], e: float, postings: int, delta: float, n: int 
             k = int(win // Th)
             if k < 1:
                 continue
-            tot_exp, sq, ages, n_ev = 0.0, [], [], 0
+            tot_exp, sq, ages = 0.0, [], []
             for j in range(k):
                 a, b = t0 + j * Th, t0 + (j + 1) * Th
                 inside = [(t, d) for t, d in ev if a <= t < b]

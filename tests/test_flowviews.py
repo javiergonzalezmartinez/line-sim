@@ -21,7 +21,7 @@ class F(unittest.TestCase):
         k = [i for i, s in enumerate(P.stages) if s.kind == "process"][0]
         row = h["rows"][0]
         occ = sum(row["util"]) * row["servers"] * h["bucket_h"]
-        want = sum(e - s for b in R.batches for (i, a, s, e) in b.trace if i == k and s >= 0 and e <= R.horizon)
+        want = sum(e - s for b in R.batches for (i, a, s, e, _leave) in b.trace if i == k and s >= 0 and e <= R.horizon)
         self.assertAlmostEqual(occ, want, 4)
 
     def test_flow_conservation(self):

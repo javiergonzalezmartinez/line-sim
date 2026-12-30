@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.venv/
+.coverage
+.ruff_cache/
+
+# Generated pages: python3 -m plantsim.demo, --whatif without a file name, the line report
+/demo_out/
+/paginas_html/
+/whatif.html
+/report.html
+/dashboard.html
+/plant.html
+/plant3d.html
+/kpis.html
+
+# System
+.DS_Store
+Thumbs.db

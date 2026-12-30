@@ -1,4 +1,4 @@
-import json, os, unittest
+import os, unittest
 from collections import defaultdict
 from plantsim.cli import load
 from plantsim.model import simulate

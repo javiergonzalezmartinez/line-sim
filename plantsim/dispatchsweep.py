@@ -31,7 +31,6 @@ def sweep(plant, guards: List[Optional[float]], n: int = 10) -> List[dict]:
 def render_html(rows: List[dict]) -> str:
     import html as H
     W, Hh, L, B = 760, 340, 70, 44
-    xs = [r["wait"][0] for r in rows]; ys = [r["setup"][0] for r in rows]
     x0, x1 = 0, max(r["wait"][2] for r in rows) * 1.08
     y0, y1 = min(r["setup"][1] for r in rows) * 0.95, max(r["setup"][2] for r in rows) * 1.03
     X = lambda v: L + (W - L - 20) * (v - x0) / ((x1 - x0) or 1)

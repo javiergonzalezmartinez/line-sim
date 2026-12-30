@@ -18,15 +18,15 @@ from __future__ import annotations
 
 import json
 import math
-import os
 import random
 import uuid
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from .events import NS, _hash, _iso
+from .paths import data
 from .signals import _merge
 
-SPEC = os.path.join(os.path.dirname(__file__), "..", "spec", "signals.json")
+SPEC = data("spec", "signals.json")
 KEYS = ("idle", "run", "tau_h", "noise_sd", "sample_s", "deadband", "limits", "faults")
 FAULTS = {"drift": ("start_h", "rate_per_h"), "step": ("start_h", "dur_h", "delta"), "stochastic_excursion": ("rate_per_100h", "dur_h", "delta"),
           "calibration_overdue": ("valid_until_h",)}
@@ -35,7 +35,8 @@ ANALOG = range(13, 27)
 
 
 def _analog_signals():
-    recs = json.load(open(SPEC, encoding="utf-8"))["records"]
+    with open(SPEC, encoding="utf-8") as f:
+        recs = json.load(f)["records"]
     return {r["Señal"]: (r["ID"], r["Unidad"]) for r in recs if int(r["ID"][4:]) in ANALOG}
 
 
@@ -123,7 +124,7 @@ def excursions(samples, limits):
     return res
 
 
-def process_values(plant, result, cfg: Dict = None, schema_version: str = "2.0") -> List[dict]:
+def process_values(plant, result, cfg: Optional[Dict] = None, schema_version: str = "2.0") -> List[dict]:
     cfg = {k: v for k, v in (cfg or {}).items() if not k.startswith("_")}
     sig = _analog_signals()
     names = {s.name: k for k, s in enumerate(plant.stages)}

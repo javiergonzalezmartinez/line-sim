@@ -1,0 +1,722 @@
+{
+ "note": "FICTITIOUS plant: structural parts for cars (stamping, welding, e-coat, assembly). Generic process, illustrative numbers, not any real site.",
+ "about": {
+  "title": "Automotive structural parts",
+  "lot": "one rack of 60 parts",
+  "unit": "parts",
+  "units_per_lot": 60,
+  "lesson": "Every die change stops the only press. Group the same part in the queues, or halve the change, and the queue disappears without buying a machine.",
+  "challenge": {
+   "points": 5,
+   "days": 1.5
+  },
+  "es": {
+   "title": "Automoción: piezas estructurales",
+   "lot": "un contenedor de 60 piezas",
+   "unit": "piezas",
+   "lesson": "Cada cambio de troquel para la única prensa. Agrupa la misma pieza en las colas, o reduce el cambio a la mitad, y la cola desaparece sin comprar una máquina.",
+   "names": {
+    "Side rail": "larguero",
+    "Cross member": "travesaño",
+    "Battery tray": "bandeja de batería",
+    "Goods dock": "Muelle",
+    "Coil store": "Bobinas",
+    "Press shop": "Prensas",
+    "Body shop": "Soldadura",
+    "E-coat and oven": "Cataforesis",
+    "Assembly": "Montaje",
+    "End-of-line test": "Prueba final",
+    "Finished parts": "Producto terminado",
+    "Shipping": "Expedición",
+    "Unload coils": "Descarga de bobinas",
+    "Dock to coil store": "Muelle a bobinas",
+    "Coil store wait": "Espera en bobinas",
+    "Coils to presses": "Bobinas a prensas",
+    "Stamping": "Estampación",
+    "Presses to body shop": "Prensas a soldadura",
+    "Robot welding": "Soldadura robotizada",
+    "Geometry check": "Control de geometría",
+    "Body shop to e-coat": "Soldadura a cataforesis",
+    "E-coat to assembly": "Cataforesis a montaje",
+    "Parts assembly": "Montaje de piezas",
+    "Assembly to test": "Montaje a prueba",
+    "Leak and torque test": "Prueba de fugas y par",
+    "Quality hold": "Retención de calidad",
+    "Test to finished parts": "Prueba a terminado",
+    "Sequencing store": "Almacén de secuencia",
+    "Finished parts to shipping": "Terminado a expedición",
+    "Just-in-time delivery": "Entrega justo a tiempo",
+    "Forklifts": "Carretillas",
+    "AGVs": "AGV"
+   }
+  }
+ },
+ "products": [
+  "Side rail",
+  "Cross member",
+  "Battery tray"
+ ],
+ "release_every": 1.6,
+ "horizon": 1176,
+ "warmup": 168,
+ "seed": 5,
+ "m_per_px": 0.3,
+ "speed_kmh": 8,
+ "handling_min": 4,
+ "layout": [
+  {
+   "id": "dock",
+   "name": "Goods dock",
+   "x": 20,
+   "y": 20,
+   "w": 150,
+   "h": 100
+  },
+  {
+   "id": "coil",
+   "name": "Coil store",
+   "x": 210,
+   "y": 20,
+   "w": 200,
+   "h": 100,
+   "style": "store"
+  },
+  {
+   "id": "press",
+   "name": "Press shop",
+   "x": 450,
+   "y": 20,
+   "w": 230,
+   "h": 100
+  },
+  {
+   "id": "body",
+   "name": "Body shop",
+   "x": 720,
+   "y": 20,
+   "w": 280,
+   "h": 100
+  },
+  {
+   "id": "ecoat",
+   "name": "E-coat and oven",
+   "x": 780,
+   "y": 190,
+   "w": 220,
+   "h": 100
+  },
+  {
+   "id": "asm",
+   "name": "Assembly",
+   "x": 500,
+   "y": 190,
+   "w": 240,
+   "h": 100
+  },
+  {
+   "id": "test",
+   "name": "End-of-line test",
+   "x": 300,
+   "y": 190,
+   "w": 160,
+   "h": 100
+  },
+  {
+   "id": "fg",
+   "name": "Finished parts",
+   "x": 180,
+   "y": 360,
+   "w": 280,
+   "h": 110,
+   "style": "store"
+  },
+  {
+   "id": "ship",
+   "name": "Shipping",
+   "x": 500,
+   "y": 360,
+   "w": 220,
+   "h": 110
+  }
+ ],
+ "stages": [
+  {
+   "name": "Unload coils",
+   "kind": "process",
+   "loc": "dock",
+   "servers": 2,
+   "hours": 0.6,
+   "cv": 0.25,
+   "machine": "dock",
+   "load": "coil",
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "PLC",
+     "src": "Dock door sensor",
+     "text": "Door open, truck present"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Barcode scanner",
+     "text": "Coil label scanned, {lot}"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Goods receipt registered for {lot}"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Goods receipt posted against purchase order, MvT 101, doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Dock to coil store",
+   "kind": "move",
+   "pool": "Forklifts",
+   "servers": 2,
+   "cv": 0.25,
+   "events": [
+    {
+     "at": "start",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order created: dock to coil store, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Coil {lot} picked up"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Coil {lot} set down"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order confirmed"
+    }
+   ]
+  },
+  {
+   "name": "Coil store wait",
+   "kind": "wait",
+   "loc": "coil",
+   "hours": 10,
+   "cv": 0.4,
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Coil {lot} in bin, available"
+    }
+   ]
+  },
+  {
+   "name": "Coils to presses",
+   "kind": "move",
+   "pool": "Forklifts",
+   "servers": 2,
+   "cv": 0.25,
+   "events": [
+    {
+     "at": "start",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order created: coil store to presses, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Coil {lot} picked up"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Coil {lot} set down"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order confirmed"
+    }
+   ]
+  },
+  {
+   "name": "Stamping",
+   "kind": "process",
+   "loc": "press",
+   "servers": 1,
+   "hours": 1.0,
+   "cv": 0.12,
+   "changeover": 0.75,
+   "breakdown_p": 0.06,
+   "repair": 1.5,
+   "machine": "press",
+   "load": "rack",
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Goods issue to production order, MvT 261, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Press line",
+     "text": "Die set confirmed, stroke counter reset for {p}"
+    },
+    {
+     "at": 0.5,
+     "kind": "PLC",
+     "src": "Tonnage monitor",
+     "text": "Force curve inside the envelope (simulated)"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Press line",
+     "text": "60 parts stamped"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Production order confirmation: stamping, doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Presses to body shop",
+   "kind": "move",
+   "pool": "AGVs",
+   "servers": 2,
+   "cv": 0.2,
+   "vehicle": "agv",
+   "events": [
+    {
+     "at": "start",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order created: presses to body shop, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "AGV",
+     "text": "Rack {lot} picked up"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "AGV",
+     "text": "Rack {lot} set down"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order confirmed"
+    }
+   ]
+  },
+  {
+   "name": "Robot welding",
+   "kind": "process",
+   "loc": "body",
+   "servers": 3,
+   "hours": 4.0,
+   "cv": 0.12,
+   "changeover": 0.4,
+   "breakdown_p": 0.12,
+   "repair": 1.4,
+   "machine": "weld",
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Weld cell",
+     "text": "Fixture closed, program loaded for {p}"
+    },
+    {
+     "at": 0.5,
+     "kind": "PLC",
+     "src": "Weld controller",
+     "text": "Current and force inside limits (simulated)"
+    },
+    {
+     "at": 0.8,
+     "kind": "PLC",
+     "src": "Tip dresser",
+     "text": "Electrodes dressed"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Production order confirmation: welding, doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Geometry check",
+   "kind": "process",
+   "loc": "body",
+   "servers": 1,
+   "hours": 0.45,
+   "cv": 0.2,
+   "retest_p": 0.03,
+   "machine": "metrology",
+   "events": [
+    {
+     "at": "start",
+     "kind": "QA",
+     "src": "Laser measuring station",
+     "text": "Measurement of {lot} started"
+    },
+    {
+     "at": "end",
+     "kind": "QA",
+     "src": "Laser measuring station",
+     "text": "Geometry of {lot} inside tolerance (simulated)"
+    }
+   ]
+  },
+  {
+   "name": "Body shop to e-coat",
+   "kind": "move",
+   "vehicle": "conveyor",
+   "servers": 4,
+   "hours": 0.35,
+   "cv": 0.05,
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Overhead conveyor",
+     "text": "Conveyor running, {lot} on the belt"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Overhead conveyor",
+     "text": "{lot} at the end of the belt"
+    }
+   ]
+  },
+  {
+   "name": "E-coat and oven",
+   "kind": "process",
+   "loc": "ecoat",
+   "servers": 2,
+   "hours": 2.9,
+   "cv": 0.05,
+   "breakdown_p": 0.02,
+   "repair": 3,
+   "pm_every_h": 150,
+   "pm_hours": 5,
+   "machine": "ecoat",
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "E-coat bath",
+     "text": "Bath temperature and voltage in range (simulated)"
+    },
+    {
+     "at": 0.55,
+     "kind": "PLC",
+     "src": "Oven",
+     "text": "Curing curve started"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Oven",
+     "text": "Curing complete"
+    }
+   ]
+  },
+  {
+   "name": "E-coat to assembly",
+   "kind": "move",
+   "vehicle": "conveyor",
+   "servers": 4,
+   "hours": 0.35,
+   "cv": 0.05,
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Skid conveyor",
+     "text": "Conveyor running, {lot} on the belt"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Skid conveyor",
+     "text": "{lot} at the end of the belt"
+    }
+   ]
+  },
+  {
+   "name": "Parts assembly",
+   "kind": "process",
+   "loc": "asm",
+   "servers": 3,
+   "hours": 3.9,
+   "cv": 0.15,
+   "changeover": 0.3,
+   "breakdown_p": 0.04,
+   "repair": 0.8,
+   "breaks": [
+    [
+     6,
+     6.25
+    ],
+    [
+     14,
+     14.25
+    ],
+    [
+     22,
+     22.25
+    ]
+   ],
+   "machine": "assembly",
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Pick to light",
+     "text": "Kit for {p} confirmed"
+    },
+    {
+     "at": 0.6,
+     "kind": "PLC",
+     "src": "Nutrunner",
+     "text": "Torque and angle recorded for 60 parts (simulated)"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Backflush: components consumed (simulated), doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Assembly to test",
+   "kind": "move",
+   "vehicle": "conveyor",
+   "servers": 4,
+   "hours": 0.2,
+   "cv": 0.05,
+   "events": [
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Roller conveyor",
+     "text": "Conveyor running, {lot} on the belt"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Roller conveyor",
+     "text": "{lot} at the end of the belt"
+    }
+   ]
+  },
+  {
+   "name": "Leak and torque test",
+   "kind": "process",
+   "loc": "test",
+   "servers": 1,
+   "hours": 1.2,
+   "cv": 0.12,
+   "retest_p": 0.05,
+   "machine": "test",
+   "events": [
+    {
+     "at": "start",
+     "kind": "QA",
+     "src": "Test bench",
+     "text": "End-of-line test of {lot} started"
+    },
+    {
+     "at": "end",
+     "kind": "QA",
+     "src": "Test bench",
+     "text": "Results stored with the serial numbers of {lot}"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Goods receipt for production order, MvT 101, doc {doc}"
+    }
+   ]
+  },
+  {
+   "name": "Quality hold",
+   "kind": "hold",
+   "loc": "test",
+   "p": 0.04,
+   "hours": 10,
+   "cv": 0.4,
+   "reject_p": 0.3,
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "QA",
+     "src": "QA (simulated)",
+     "text": "{lot} blocked: containment check"
+    },
+    {
+     "at": "end",
+     "kind": "QA",
+     "src": "QA (simulated)",
+     "text": "{lot} released",
+     "if": "ok"
+    },
+    {
+     "at": "end",
+     "kind": "QA",
+     "src": "QA (simulated)",
+     "text": "{lot} REJECTED",
+     "if": "rejected"
+    }
+   ]
+  },
+  {
+   "name": "Test to finished parts",
+   "kind": "move",
+   "pool": "Forklifts",
+   "servers": 2,
+   "cv": 0.25,
+   "events": [
+    {
+     "at": "start",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order created: test to finished parts, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Rack {lot} picked up"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Rack {lot} set down"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order confirmed"
+    }
+   ]
+  },
+  {
+   "name": "Sequencing store",
+   "kind": "wait",
+   "loc": "fg",
+   "hours": 6,
+   "cv": 0.4,
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Rack {lot} waiting for its place in the delivery sequence"
+    }
+   ]
+  },
+  {
+   "name": "Finished parts to shipping",
+   "kind": "move",
+   "pool": "Forklifts",
+   "servers": 2,
+   "cv": 0.25,
+   "events": [
+    {
+     "at": "start",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order created: finished parts to shipping, doc {doc}"
+    },
+    {
+     "at": "start",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Rack {lot} picked up"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Forklift RFID",
+     "text": "Rack {lot} set down"
+    },
+    {
+     "at": "end",
+     "kind": "WMS",
+     "src": "WMS (simulated)",
+     "text": "Transfer order confirmed"
+    }
+   ]
+  },
+  {
+   "name": "Just-in-time delivery",
+   "kind": "wave",
+   "loc": "ship",
+   "waves": [
+    2,
+    6,
+    10,
+    14,
+    18,
+    22
+   ],
+   "events": [
+    {
+     "at": "arrive",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Outbound delivery created, doc {doc}"
+    },
+    {
+     "at": "end",
+     "kind": "PLC",
+     "src": "Scanner at truck door",
+     "text": "Rack {lot} scanned onto truck"
+    },
+    {
+     "at": "end",
+     "kind": "ERP",
+     "src": "ERP (SAP-style, simulated)",
+     "text": "Goods issue posted for outbound delivery, doc {doc}"
+    }
+   ]
+  }
+ ]
+}
