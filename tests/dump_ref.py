@@ -34,6 +34,7 @@ FEATURES = {
     "a list of orders, first in first out": dict(arrivals=[[5 * i % 400, "ABC"[i * 7 % 3]] for i in range(60)]),
     "people in shifts": dict(crew=(2, {"shifts": [[6, 14, 4], [14, 22, 3], [22, 6, 2]], "workdays": 6})),
     "half a person per machine, with buffers and cards": dict(crew=(.5, {"shifts": [[7, 19, 1]], "workdays": 5}), buffer=(1, 2), conwip=8, dispatch="same_product_first"),
+    "people in shifts, with a one-off stop and maintenance": dict(crew=(1, {"shifts": [[6, 14, 3], [14, 22, 2]], "workdays": 5}), stop=(300.5, 30), pm=(100, 6)),
     "everything at once": dict(dispatch="same_product_first", dispatch_max_wait_h=100, conwip=9, pm=(80, 4), buffer=(1, 2), hours_factor={"A": 1.1, "B": 0.9, "C": 1.0}),
 }
 
@@ -70,7 +71,7 @@ def features():
     return out
 
 
-PLANTS = ("pharma_flow", "pharma_capacity", "pharma_buffers", "automotive", "food", "home_care", "pm_b", "rules")
+PLANTS = ("pharma_flow", "pharma_capacity", "pharma_buffers", "automotive", "food", "home_care", "assembly", "pm_b", "rules")
 
 
 def plants():
@@ -118,12 +119,43 @@ def logs():
     return out
 
 
-def split():
+def calm(name):
     import dataclasses
+    p = load(f"examples/{name}.json")
+    return dataclasses.replace(p, seed=1, stages=[dataclasses.replace(s, cv=0, breakdown_p=0, retest_p=0, **({"p": 0} if s.kind == "hold" else {})) for s in p.stages])
+
+
+def split():
     from plantsim import report
-    p = load("examples/pharma_flow.json")
-    calm = dataclasses.replace(p, seed=1, stages=[dataclasses.replace(s, cv=0, breakdown_p=0, retest_p=0, **({"p": 0} if s.kind == "hold" else {})) for s in p.stages])
-    return report.split(calm, [simulate(calm)])
+    out = {}
+    for name in ("pharma_flow", "assembly"):
+        p = calm(name)
+        out[name] = {"config": to_config(p), **report.split(p, [simulate(p)])}
+    return out
+
+
+def usage():
+    """OEE and energy of two plants without randomness."""
+    from plantsim.energy import energy
+    from plantsim.oee import oee
+    out = {}
+    for name in ("automotive", "energy_demo"):
+        with open(f"examples/{name}.json", encoding="utf-8") as f:
+            cfg = json.load(f).get("energy") or {"default": {"process": 40, "setup": 10, "repair": 5, "idle": 8}}
+        p = calm(name); r = simulate(p)
+        out[name] = {"config": to_config(p), "energy": cfg, "oee": oee(p, r), "kwh": energy(p, r, cfg)}
+    return out
+
+
+def orders():
+    """A list of orders through a plant without randomness: what plantsim.orders says of each plan."""
+    from plantsim.orders import forecast, read_orders
+    path = "tests/data/orders.csv"
+    p, rows = calm("automotive"), read_orders(path)
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    start = 26502.0                                            # Monday 11 January 2027 at 6:00
+    return {"text": text, "rows": rows, "start": start, "config": to_config(p), "full": forecast(p, rows, start, 2, True), "empty": forecast(p, rows, start, 2, False)}
 
 
 def books():
@@ -136,4 +168,4 @@ def books():
 
 
 if __name__ == "__main__":
-    json.dump({"logs": logs(), "split": split(), "books": books(), "zero": ref("examples/pharma_flow.json", True), "stat": ref("examples/pharma_flow.json", False, tuple(range(1, 21))), "bufzero": ref("examples/pharma_buffers.json", True), "features": features(), "plants": plants(), "noisy": noisy("examples/pm_b.json"), "bufstat": ref("examples/pharma_buffers.json", False, tuple(range(1, 21)))}, open(sys.argv[1], "w"))
+    json.dump({"logs": logs(), "split": split(), "usage": usage(), "orders": orders(), "books": books(), "zero": ref("examples/pharma_flow.json", True), "stat": ref("examples/pharma_flow.json", False, tuple(range(1, 21))), "bufzero": ref("examples/pharma_buffers.json", True), "features": features(), "plants": plants(), "noisy": noisy("examples/pm_b.json"), "bufstat": ref("examples/pharma_buffers.json", False, tuple(range(1, 21)))}, open(sys.argv[1], "w"))

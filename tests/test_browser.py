@@ -43,16 +43,16 @@ class BrowserTests(unittest.TestCase):
         return out
 
     def test_scene_builds_for_every_plant(self):
-        o = self.run_page(("pharma_flow", "automotive", "food", "home_care"), """
-          out.message = !!$("msg"); out.lead = []; for (let i = 0; i < 4; i++) { $("t" + i).click(); await sleep(200); out.lead.push(+sim().R.leadDays.toFixed(2)); } out.wide = document.documentElement.scrollWidth <= innerWidth;""", webgl=True)
+        o = self.run_page(("pharma_flow", "automotive", "food", "home_care", "assembly"), """
+          out.message = !!$("msg"); out.lead = []; for (let i = 0; i < 5; i++) { $("t" + i).click(); await sleep(200); out.lead.push(+sim().R.leadDays.toFixed(2)); } out.wide = document.documentElement.scrollWidth <= innerWidth;""", webgl=True)
         self.assertEqual((o["message"], o["wide"]), (False, True))
-        self.assertEqual(len(set(o["lead"])), 4)
+        self.assertEqual(len(set(o["lead"])), 5)
 
     def test_editor_scenarios_and_challenge(self):
         o = self.run_page(("automotive", "food"), """
-          $("tnew").click(); await sleep(500); out.steps = document.querySelectorAll("#eSteps details").length; out.saved = $("eMsg").textContent; const was = sim().R.leadDays;
+          $("tnew").click(); await sleep(500); out.steps = document.querySelectorAll("#eSteps details[data-n]").length; out.saved = $("eMsg").textContent; const was = sim().R.leadDays;
           type("e2hours", "6"); await sleep(600); out.changed = sim().R.leadDays !== was && sim().P.stages.some(s => s.hours === 6); type("e2hours", "-1"); await sleep(600); out.refused = $("eMsg").className;
-          document.querySelector('#eSteps [data-a=add][data-n="2"]').click(); await sleep(500); out.added = document.querySelectorAll("#eSteps details").length;
+          document.querySelector('#eSteps [data-a=add][data-n="2"]').click(); await sleep(500); out.added = document.querySelectorAll("#eSteps details[data-n]").length;
           $("t0").click(); await sleep(200); out.goal = $("rGoal").textContent; const tick = w => { const i = [...document.querySelectorAll("#rList label")].find(l => l.textContent.includes(w)).querySelector("input"); i.click(); };
           tick("Cambio de producto a la mitad: Estampación"); tick("mismo producto"); tick("Espera en bobinas"); $("rGo").click(); await until(() => /Conseguido|te faltan/.test($("rMsg").textContent), "the challenge"); out.game = $("rMsg").textContent;
           type("rule", "same_product_first"); await sleep(300); $("sSave").click(); await until(() => document.querySelectorAll("#sList li").length === 2 && $("sMsg").hidden, "the scenarios"); out.scenario = $("sList").textContent;""")
@@ -88,6 +88,31 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual((o["name"], o["pdf"], o["kind"]), ("Planta desde un histórico", "%PDF-1.4", "application/pdf"))
         for words in ("Hoja de ruta", "Dónde se va el plazo", "Carga de cada recurso", "quien creó la planta"):
             self.assertIn(words, o["report"])
+
+    def test_menu_people_orders_and_combination(self):
+        o = self.run_page(("assembly", "automotive"), """
+          const shown = () => [...document.querySelectorAll(".grp")].filter(d => !d.hidden).map(d => d.id).join(), go = g => document.querySelector(`#nav [data-g=${g}]`).click(); out.first = shown(); go("mejorar"); out.second = shown(); out.wide = document.documentElement.scrollWidth <= innerWidth;
+          $("cSize").value = "2"; $("combo").click(); await until(() => !$("combo").disabled, "the combinations"); out.best = $("best").textContent;
+          go("planta"); out.use = $("util").textContent; out.oee = $("oee").textContent; const kw = document.querySelectorAll("#kwList input"); kw[0].value = "20"; kw[1].value = "2,5"; for (const i of [kw[0], kw[1]]) i.dispatchEvent(new Event("change", { bubbles: true })); out.kwh = $("kwOut").textContent;
+          $("edt").click(); await sleep(500); const box = () => document.querySelector('#ePeople [data-k="2"]'); box().value = "3"; box().dispatchEvent(new Event("change", { bubbles: true })); await sleep(500); out.night = JSON.stringify(sim().P.crews.Assemblers.shifts); out.saved = $("eMsg").textContent;
+          type("e2hours", "45 min"); await sleep(600); out.minutes = sim().P.stages.filter(s => s.kind === "process")[1].hours; $("eClose").click();
+          $("t1").click(); await sleep(200); go("pedidos"); $("oFrom").value = "2027-01-11T06:00"; $("oGo").click(); out.none = $("oMsg").textContent; $("oText").value = "pedido;producto;lotes;entrega\\nP1;larguero;2;25/01/2027 14:00\\nP2;travesaño;4;11/01/2027 07:00"; $("oGo").click(); await until(() => !$("oGo").disabled, "the orders"); out.orders = $("oOut").textContent;""")
+        self.assertEqual((o["first"], o["second"], o["wide"]), ("g-planta", "g-mejorar", True))
+        self.assertIn("Una persona más en cada turno: Montadores", o["best"])
+        self.assertIn("Montadores (personas)", o["use"]); self.assertIn("OEE", o["oee"]); self.assertIn("kWh por lote bueno", o["kwh"])
+        self.assertEqual((o["night"], o["saved"], o["minutes"]), ("[[6,14,6],[14,22,6],[22,6,3]]", "Guardada en este navegador.", .75))
+        self.assertIn("Elige un archivo o pega la lista", o["none"])
+        self.assertRegex(o["orders"], r"1 a tiempo, 0 en riesgo, 1 tarde"); self.assertIn("P2tardetravesaño, 4 lotes. Vence lun 11 ene 07:00", o["orders"])
+
+    def test_a_fast_line_with_other_column_names(self):
+        o = self.run_page(("automotive",), """
+          const p = x => String(x).padStart(2, "0"), when = s => `2026-03-${p(2 + Math.floor(s / 86400))} ${p(Math.floor(s / 3600) % 24)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`, rows = ["pieza;sitio;desde;hasta"];
+          for (let d = 0; d < 5; d++) for (let i = 0; i < 480; i++) { const t = d * 86400 + 8 * 3600 + i * 60; rows.push(`${d}-${i};1;${when(t)};${when(t + 45 + i % 7)}`, `${d}-${i};2;${when(t + 55)};${when(t + 95 + i % 5)}`); }
+          $("thist").click(); $("hText").value = rows.join("\\n"); $("hText").dispatchEvent(new Event("change")); out.ask = $("hMsg").textContent; out.open = $("hCols").open; [["lot", 0], ["stage", 1], ["start", 2], ["end", 3]].forEach(([k, v]) => { const s = document.querySelector(`#hCols [data-k=${k}]`); s.value = v; s.dispatchEvent(new Event("change", { bubbles: true })); });
+          $("hMake").click(); await until(() => $("hOut").querySelector("table"), "the log"); out.fit = $("hOut").textContent; out.kpi = $("kpi").textContent; out.par = $("o0").textContent; out.enter = JSON.stringify(sim().P.release); out.shut = sim().P.stages[0].window;""")
+        self.assertIn("No reconozco los nombres", o["ask"]); self.assertTrue(o["open"])
+        self.assertIn("Plazo (minutos)", o["fit"]); self.assertRegex(o["kpi"], r"1,\d min"); self.assertRegex(o["par"], r"1,0 min|60 s")
+        self.assertEqual((o["enter"], o["shut"]), ('{"window":[8,16]}', [8, 17]))
 
 
 if __name__ == "__main__":

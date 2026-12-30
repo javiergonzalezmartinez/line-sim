@@ -5,7 +5,7 @@ from plantsim.cli import load
 from plantsim.levers import levers, nominal_loads, render_html, run
 from plantsim.model import Plant, Stage, simulate
 
-NEW = ("automotive", "food", "home_care")
+NEW = ("automotive", "food", "home_care", "assembly")
 
 
 def lead(p, n=8):
@@ -40,6 +40,14 @@ class Lessons(unittest.TestCase):
         self.assertLess(change, base - .4); self.assertLess(change, mixer - .3)
         self.assertGreater(next(s.blocked for s in simulate(p).stats if s.name == "Tank farm"), 50)      # the tanks do wait for the lines
 
+    def test_assembly_a_person_helps_and_another_bench_hardly_does(self):
+        p = load("examples/assembly.json"); base = lead(p, 12)
+        self.assertEqual(simulate(p).bottleneck, "Assemblers")
+        team = p.crews["Assemblers"]
+        person = lead(dataclasses.replace(p, crews={**p.crews, "Assemblers": {**team, "shifts": [[a, b, n + 1] for a, b, n in team["shifts"]]}}), 12)
+        bench, change = lead(with_stage(p, "Bicycle assembly", servers=6), 12), lead(with_stage(p, "Bicycle assembly", changeover=.4), 12)
+        self.assertLess(person, base - .7); self.assertLess(change, base - .3); self.assertGreater(bench, base - .4)
+
     def test_pharma_opening_the_labs_cuts_a_third_of_the_lead_time(self):
         p = load("examples/pharma_flow.json")
         day = dataclasses.replace(p, stages=[dataclasses.replace(s, window=None, workdays=7) for s in p.stages])
@@ -54,7 +62,7 @@ class Honest(unittest.TestCase):
             d = json.loads(text); es = d["about"]["es"]
             self.assertTrue(d["note"].startswith("FICTITIOUS")); self.assertIn("not any real site" if name != "home_care" else "Not any real company", d["note"])
             self.assertLessEqual(set(re.findall(r"MvT (\d+)", text)), {"101", "261", "321"})
-            for what in [s["name"] for s in d["stages"]] + [r["name"] for r in d["layout"]] + d["products"] + [s["pool"] for s in d["stages"] if "pool" in s]:
+            for what in [s["name"] for s in d["stages"]] + [r["name"] for r in d["layout"]] + d["products"] + [s["pool"] for s in d["stages"] if "pool" in s] + list(d.get("crews", {})):
                 self.assertIn(what, es["names"], name)                  # every visible name has its translation
             for s in d["stages"]:
                 self.assertTrue(s.get("events"), s["name"])

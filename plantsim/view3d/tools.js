@@ -67,13 +67,14 @@ function tools(app, LAB, EDIT) {
   };
 
   // ---- challenge: a target lead time with a few points to spend
-  const COST = { add: 3, hours24: 3, setup: 2, repair: 2, wait: 2, rule: 1 }; let picks = [], tries = [], hints = 0, game = 0;
+  // Points of each change; a person in every shift costs more than a machine
+  const COST = { add: 3, hours24: 3, setup: 2, repair: 2, wait: 2, rule: 1 }, price = l => (l.kind === "add" && app.crewOf(l.at) ? 4 : COST[l.kind]); let picks = [], tries = [], hints = 0, game = 0;
   function reto() {
     const c = app.BASE.about?.challenge; game++; tries = []; hints = 0; picks = []; $("reto").hidden = !c; if (!c) return; const was = clone(app.DEF);
     picks = levers(app.params(was)).filter(l => l.kind in COST && (l.kind !== "add" || l.at in was.sv)); $("rGoal").textContent = `Consigue que un lote cruce la planta en ${num(c.days)} días o menos. Tienes ${c.points} puntos para gastar.`;
-    $("rList").innerHTML = picks.map((l, i) => `<label class="ck"><input id="r${i}" type="checkbox"><span>${esc(LAB.TEXT[l.kind](l))} <b>${COST[l.kind]} ${COST[l.kind] === 1 ? "punto" : "puntos"}</b></span></label>`).join(""); $("rOut").innerHTML = ""; say("rMsg", ""); left();
+    $("rList").innerHTML = picks.map((l, i) => `<label class="ck"><input id="r${i}" type="checkbox"><span>${esc(LAB.TEXT[l.kind](l))} <b>${price(l)} ${price(l) === 1 ? "punto" : "puntos"}</b></span></label>`).join(""); $("rOut").innerHTML = ""; say("rMsg", ""); left();
   }
-  const chosen = () => picks.filter((_, i) => $("r" + i).checked), spent = () => chosen().reduce((a, l) => a + COST[l.kind], 0);
+  const chosen = () => picks.filter((_, i) => $("r" + i).checked), spent = () => chosen().reduce((a, l) => a + price(l), 0);
   function left() { const c = app.BASE.about.challenge, r = c.points - spent(); $("rLeft").textContent = r < 0 ? `Te pasas por ${-r}. Quita algo.` : `Te ${r === 1 ? "queda 1 punto" : `quedan ${r} puntos`}.`; $("rGo").disabled = r < 0 || !chosen().length; }
   $("rList").onchange = left;
   $("rGo").onclick = async () => {

@@ -5,7 +5,8 @@ from plantsim import cli, page
 
 EX = "examples/"
 FAST = {"--reps-view": ["--max-reps", "5"], "--calibrate-view": ["--calibrate-truth", "10"], "--rework-view": ["--rework-probs", "0,0.2"],
-        "--pm-sweep": ["--pm-intervals", "100"], "--conwip-sweep": ["--cards", "6"], "--dispatch-sweep": ["--guards", "24"], "--whatif-view": ["--whatif", EX + "pharma_flow.json"]}
+        "--pm-sweep": ["--pm-intervals", "100"], "--conwip-sweep": ["--cards", "6"], "--dispatch-sweep": ["--guards", "24"], "--whatif-view": ["--whatif", EX + "pharma_flow.json"],
+        "--orders-view": ["--orders", "tests/data/orders.csv", "--orders-start", "2027-01-11 06:00"], "--combine-view": ["--combine-max", "2"]}
 CONFIG = {"--rules-sweep": "rules.json", "--process-view": "dashboard_demo.json", "--process-values": "dashboard_demo.json"}
 
 
