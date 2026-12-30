@@ -66,6 +66,14 @@ Batch flow of a fictitious oral-solid-dose plant, warehouse receipt to dispatch:
 `plant.html` is an offline interactive 2D view: floor-plan layout, lots as moving entities, forklifts as a shared resource pool, live charts (lots in the plant, cumulative finished, utilisation) and a parameter panel (release rate, servers per stage, forklifts, transport time, breakdowns, changeovers, 24/7 labs). Changing a parameter re-runs the simulation in the browser with `plantsim/engine.js`, a port of the Python model.
 Use `examples/pharma_flow.json` for the material flow (dock, warehouse quarantine, dispensing, intermediate store, production, finished-goods hold, shipping) with forklift transport. Deep links: `#t=381&s=0.5&fk=1&mv=6` = start time, speed, forklifts, transport multiplier.
 
+### 3D view
+
+    python3 -m plantsim examples/pharma_flow.json --view3d plant3d.html
+
+![3D view](docs/img/view3d.png)
+
+One offline HTML file (page text in Spanish) on the same unchanged `engine.js`: orbit and zoom, a 2D plan button, tap a lot to follow it, and live parameters compared with the base case. three.js r128 (MIT, in `plantsim/vendor`) is inlined. It draws the `pharma_flow.json` floor plan and refuses other layouts. Drawing only, not modelled: machine shapes, enlarged lots and forklifts, trucks and empty forklift trips. Breakdowns count in the utilisation bars but are not shown in the scene.
+
 Tests: `python3 -m unittest discover -s tests -t .` and `node --test tests/`. The JS engine is checked against Python: identical completion times with randomness off, means within 3% over 20 seeds with randomness on.
 
 Not modelled yet: finite buffers between stages, stock-level based material shortages, deviations and QA holds beyond a retest chance, campaign sizing. All numbers are invented and illustrative.

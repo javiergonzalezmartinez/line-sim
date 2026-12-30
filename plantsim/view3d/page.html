@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Planta line-sim en 3D</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#111214,#f1f1f2);--soft:light-dark(#54575d,#a9acb3);--panel:light-dark(#fff,#1e2023);--line:light-dark(#cfd1d6,#383b41);--acc:#ff4f00;--floor:light-dark(#f8f8f9,#2a2d32);--ground:light-dark(#d3d5da,#1b1d20);--wall:light-dark(#b4b8c0,#50555e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:500;line-height:1.1;margin:0}h1{font-size:clamp(24px,4vw,36px)}h2{font-size:20px;margin-bottom:12px}
+p{margin:0}button,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{padding:14px 16px;display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline}header p{color:var(--soft);font-size:14px}
+#stage{position:relative;height:min(62vh,760px);min-height:360px;background:var(--ground);overflow:hidden}
+#stage canvas{display:block;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#labels div{position:absolute;left:0;top:0;font-size:13px;line-height:1.15;font-weight:500;padding:2px 6px;border-radius:4px;background:color-mix(in srgb,var(--panel) 86%,transparent);white-space:nowrap}
+#labels div.full{background:#ffd23f;color:#111}#labels div.block{background:#d92d20;color:#fff}
+#clock{position:absolute;left:12px;top:10px;font-size:clamp(17px,3vw,28px);font-weight:500;font-variant-numeric:tabular-nums;pointer-events:none;background:color-mix(in srgb,var(--panel) 86%,transparent);border-radius:6px;padding:4px 10px}
+#view{position:absolute;right:12px;top:10px;display:flex;gap:6px}
+#msg{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center}
+#ctl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 16px;background:var(--panel);border-block:1px solid var(--line)}
+#pp{background:var(--acc);border-color:var(--acc);color:#111;font-weight:600;min-width:92px}
+</style>
+<header><h1>Planta line-sim en 3D</h1><p>Planta ficticia de sólidos orales, con datos ilustrativos. Toca un lote para seguirlo.</p></header>
+<div id="stage"><div id="msg">Cargando la planta…</div><div id="labels"></div><div id="clock"></div>
+<div id="view"><button id="v3" aria-pressed="true">3D</button><button id="v2" aria-pressed="false">Planta 2D</button></div></div>
+<div id="ctl"><button id="pp">Pausa</button><input id="tl" type="range" min="0" max="1680" step="0.05" value="150" aria-label="Momento de la simulación">
+<select id="sp" aria-label="Velocidad"><option value="auto">Auto</option><option value="0.1">6 min/s</option><option value="0.5">30 min/s</option><option value="2">2 h/s</option><option value="12">12 h/s</option></select></div>
+<style>
+main{max-width:1240px;margin:auto;padding:22px 16px 48px;display:grid;gap:34px}
+#kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:18px 24px}
+#kpi b{display:block;font-size:30px;font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums}#kpi b.t{font-size:21px;line-height:1.55}#kpi span{font-size:14px;color:var(--soft);display:block}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:34px 48px}
+#lot{background:var(--panel);border-radius:8px;padding:16px}#lot .top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.steps{display:flex;height:26px;margin:12px 0 6px;border-radius:4px;overflow:hidden;background:var(--line)}.steps i{display:block;height:100%}
+.key{font-size:14px;color:var(--soft);display:flex;flex-wrap:wrap;gap:4px 16px}.key i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px}
+#par label{display:grid;grid-template-columns:minmax(0,1fr) auto;font-size:15px}#par label input[type=range]{grid-column:1/-1;height:34px}#par output{font-weight:600;font-variant-numeric:tabular-nums}
+#par .ck{grid-template-columns:auto 1fr;gap:10px;align-items:center;min-height:44px}#par .ck input{width:20px;height:20px;accent-color:var(--acc)}
+.bar{display:grid;grid-template-columns:minmax(0,130px) 1fr 44px;gap:10px;align-items:center;font-size:14px;margin-bottom:8px}.bar .steps{height:18px;margin:0}.bar b{font-weight:600;text-align:right}
+#log{list-style:none;margin:0;padding:0;font-size:14px}#log li{display:grid;grid-template-columns:78px 42px minmax(0,1fr);gap:8px;padding:7px 0;border-top:1px solid var(--line)}#log b{font-weight:600}
+#notes{color:var(--soft);font-size:15px;max-width:70ch;display:grid;gap:8px}
+</style>
+<main>
+<section id="kpi" aria-label="Indicadores"></section>
+<section id="lot" hidden></section>
+<div class="two">
+<section><h2>Prueba cambios</h2><form id="par"></form><button id="rst" type="button">Volver al caso base</button></section>
+<div style="display:grid;gap:34px;align-content:start"><section><h2>Ocupación de cada recurso</h2><div id="util"></div>
+<p class="key"><span><i style="background:#1f9d55"></i>trabajando</span><span><i style="background:#f2b600"></i>cambio de producto</span><span><i style="background:#8a8f99"></i>avería</span><span><i style="background:#d92d20"></i>bloqueado</span></p></section>
+<section><h2>Últimas señales</h2><ul id="log"></ul></section></div></div>
+<section id="notes"><h2 style="color:var(--ink);margin:0">Qué es modelo y qué es dibujo</h2>
+<p>Los tiempos, colas, cambios de producto, carretillas en uso e indicadores salen de tu motor (engine.js) y de la configuración con la que se generó la página. Los indicadores excluyen las dos semanas de arranque.</p>
+<p>Son dibujo: la forma de las máquinas, el tamaño ampliado de lotes y carretillas, el regreso en vacío de las carretillas y los camiones. El modelo no calcula esos viajes en vacío.</p>
+<p>Las averías alargan el tiempo de máquina, pero el motor no guarda cuándo ocurren: aparecen en la ocupación, no en la escena.</p>
+<p>Cada caso es una sola réplica. Cambia la semilla antes de fiarte de una diferencia pequeña. Las señales ERP son simuladas, no una integración SAP.</p></section>
+</main>
+<script>%%THREE%%</script>
+<script>%%ORBIT%%</script>
+<script>%%ENGINE%%
+const BASE=%%CONFIG%%;</script>
+<script>%%APP%%</script>
+</body></html>
