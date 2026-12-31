@@ -63,15 +63,14 @@ All of them: [gallery](docs/GALLERY.md).
 
 ## Learn with it
 
-`python3 -m plantsim.learn` writes the cover of the site with a short course, in Spanish and made for a phone. In each lesson you watch a plant, bet on a change, run it in the browser and compare the result with the formula a consultant would use.
+`python3 -m plantsim.learn` writes the cover of the site with a course in Spanish, made for a phone and in one offline file. It has forty lessons in eight blocks: flow, capacity, people, lots, stock, breakdowns, quality and deciding with data. In each one you watch a plant or an experiment, bet on a change, run it in the browser and compare the result with the formula a consultant would use.
 
-| Lesson | What it teaches | Formula |
-|---|---|---|
-| Buy another press? | grouping equal parts does as much as a second press | capacity with changeovers |
-| Empty benches and a queue at the door | the limit is the people, not the machines | takt and staffing |
-| What if you put in more work? | near 100% the queue explodes, and past it nothing more comes out | Kingman |
+- 17 lessons run a whole plant with `engine.js`; 23 are small laboratories (OEE, kanban, bullwhip, Weibull, Cpk, control charts, Simpson's paradox...).
+- 30 kinds of exercise with new numbers every time and the solution step by step, plus a problem of the day.
+- 120 questions that come back later if you miss them, an exam per block, a glossary and a diploma.
+- A final challenge: six months in charge of one of three plants with a budget, compared with doing nothing and with 60 random plans.
 
-The numbers on the page come from the runs, not from the text; `tests/learn.test.js` checks that they still say what the lessons claim. To add a lesson, add an entry to `COURSE` in `plantsim/learn/lessons.js`.
+The numbers on the page come from the runs, not from the text; `tests/learn.test.js` checks that they still say what the lessons claim. To add a lesson, add it to `plants.js` or `labs.js` in `plantsim/learn/` and put its id in a block of `course.js`.
 
 ## Your own plant
 
