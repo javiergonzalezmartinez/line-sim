@@ -13,7 +13,8 @@ Desde la carpeta del repositorio:
     python3 -m plantsim examples/home_care.json --levers-view mejoras.html # qué mejorar primero
     python3 -m plantsim examples/automotive.json --report informe.html    # informe ejecutivo para imprimir
     python3 -m plantsim examples/pharma_flow.json --view plant.html       # planta en 2D
-    python3 -m plantsim.demo demo_out                                     # todas las páginas, con índice
+    python3 -m plantsim.learn aprender.html                               # curso: ves, apuestas, pruebas y entiendes
+    python3 -m plantsim.demo demo_out                                     # la web completa: portada con el curso y todas las páginas
 
 Los archivos se abren con doble clic, sin conexión. `python3 -m plantsim --help` enumera todas las opciones.
 

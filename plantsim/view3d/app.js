@@ -276,6 +276,12 @@ function tabs() {
   $("tabs").innerHTML = PLANTS.map((p, i) => `<button type="button" id="t${i}">${esc(title(p).split(":")[0])}</button>`).join("") + '<button type="button" id="tnew">+ Crear la mía</button><button type="button" id="thist">+ Desde un histórico</button>'; PLANTS.forEach((p, i) => { $("t" + i).onclick = () => { if (i !== N) { show(i); EDIT.close(); $("hist").hidden = true; } }; });
   $("tnew").hidden = PLANTS.some(p => p.mine); $("tnew").onclick = () => { $("hist").hidden = true; EDIT.blank(); }; $("thist").onclick = () => TOOLS.openHist(); texts();
 }
+// A link can open one factory (#automocion, the first word of its name), an empty plant (#crear) or the log reader (#historico)
+const linkName = t => t.split(":")[0].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-");
+function linked() {
+  const h = location.hash.slice(1), i = PLANTS.findIndex(p => !p.mine && linkName(title(p)) === h), mine = PLANTS.findIndex(p => p.mine);
+  if (i > 0) show(i); else if (h === "historico") TOOLS.openHist(); else if (h === "crear") { if (mine < 0) EDIT.blank(); else { show(mine); EDIT.edit(); } }
+}
 // A button that asks to be pressed twice before it replaces or deletes something
 const sure = (b, ask, then) => { if (b.dataset.sure === "1") { b.dataset.sure = ""; b.textContent = b.dataset.was; then(); return; } b.dataset.was = b.textContent; b.dataset.sure = "1"; b.textContent = ask; setTimeout(() => { if (b.dataset.sure === "1") { b.dataset.sure = ""; b.textContent = b.dataset.was; } }, 4000); };
 // The panels are in groups, one on screen at a time
@@ -287,6 +293,7 @@ let LAB = { stale() {}, reset() {} }, EDIT = { close() {} }, TOOLS = { changed()
 function start(s) {
   LAB = labPanel(app); choose(0); EDIT = editor(app); const mine = (s && s.mine) || EDIT.stored(); if (mine && EDIT.valid(mine)) PLANTS.push(mine); TOOLS = tools(app, LAB, EDIT); LIMITS = limits(app, LAB); USE = usage(app); ORDER = orderPanel(app, LAB, TOOLS);
   const ok = s && s.G && PLANTS[s.i || 0]; if (ok && s.sp) $("sp").value = s.sp; setPlay(play); show(ok ? s.i || 0 : 0, ok ? s : null); tabs(); group(s && $("g-" + s.g) ? s.g : "planta");
+  if (!ok) linked();
   try { init(); build(); units3d(); $("msg").remove(); requestAnimationFrame(loop); } catch (e) { console.error(e); scene = null; $("msg").textContent = "Este navegador no ha podido abrir la vista 3D (WebGL). Los indicadores y los cambios de abajo siguen funcionando."; }
 }
 self.claude?.hot?.snapshot?.(() => ({ i: N, G, T, g: group.now, sp: $("sp").value, mine: PLANTS.find(p => p.mine) || null })); self.claude?.hot?.ready ? self.claude.hot.ready(start) : start(self.claude?.hot?.data);   // only when shown as a Claude artifact; offline it just starts

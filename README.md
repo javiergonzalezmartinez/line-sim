@@ -23,7 +23,8 @@ Python 3.9 or later. From the repository folder:
     python3 -m plantsim examples/food.json --levers-view levers.html             # what to improve first
     python3 -m plantsim examples/pharma_flow.json --report informe.html          # executive report, in Spanish
     python3 -m plantsim examples/dashboard_demo.json --dashboard dashboard.html  # 2D plant with the digital-twin panel
-    python3 -m plantsim.demo demo_out                                            # every page, with an index
+    python3 -m plantsim.learn aprender.html                                      # the course: see, bet, try, understand (in Spanish)
+    python3 -m plantsim.demo demo_out                                            # the whole site: cover with the course, and every page
 
 `python3 -m plantsim --help` lists all the outputs with their options. Several can go in one command.
 
@@ -59,6 +60,18 @@ The automotive plant: grouping the same part in the queues does almost as much a
 | ![CONWIP](docs/img/m45_conwip.png)<br>CONWIP sweep | ![Tornado](docs/img/m44_tornado.png)<br>Sensitivity |
 
 All of them: [gallery](docs/GALLERY.md).
+
+## Learn with it
+
+`python3 -m plantsim.learn` writes the cover of the site with a short course, in Spanish and made for a phone. In each lesson you watch a plant, bet on a change, run it in the browser and compare the result with the formula a consultant would use.
+
+| Lesson | What it teaches | Formula |
+|---|---|---|
+| Buy another press? | grouping equal parts does as much as a second press | capacity with changeovers |
+| Empty benches and a queue at the door | the limit is the people, not the machines | takt and staffing |
+| What if you put in more work? | near 100% the queue explodes, and past it nothing more comes out | Kingman |
+
+The numbers on the page come from the runs, not from the text; `tests/learn.test.js` checks that they still say what the lessons claim. To add a lesson, add an entry to `COURSE` in `plantsim/learn/lessons.js`.
 
 ## Your own plant
 
@@ -111,6 +124,7 @@ Nothing here is validated against a real plant, so do not quote results as plant
 | `plantsim/engine.js` | the same model for the browser, checked lot by lot against Python |
 | `plantsim/cli.py` | every output, registered in one place |
 | `plantsim/view.py`, `plantsim/view3d/`, `plantsim/dashboard.py` | the animated plant |
+| `plantsim/learn/` | the cover and the course |
 | `plantsim/*.py` | one module per analysis; its docstring states the method, the source and the limits |
 | `linesim/` | a smaller simulator of a line with buffers between stations: `python3 -m linesim examples/line.json` |
 | `spec/`, `examples/` | tables of the specification and ready-to-run configs |
