@@ -25,5 +25,5 @@ function chart(host,o={}){
   function draw(){if(!P||!W)return;const d=Math.min(2,devicePixelRatio||1);c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,W,H);kinds[P.type]()}
   function loop(t){raf=0;pr=Math.min(1,(t-t0)/1500);draw();if(pr<1&&seen)raf=requestAnimationFrame(loop);else{pr=1;draw()}}
   function size(){W=host.clientWidth;H=P&&P.type==="line"?Math.min(330,Math.max(250,W*.5)):P&&(P.type==="target"||P.type==="dots")?Math.min(460,Math.max(300,W*.8)):Math.min(400,Math.max(290,W*.62));const d=Math.min(2,devicePixelRatio||1);cv.width=W*d;cv.height=H*d;cv.style.height=H+"px";draw()}
-  const ro=new ResizeObserver(size);ro.observe(host);document.fonts&&document.fonts.ready.then(draw);
+  let seenW=0;const ro=new ResizeObserver(()=>{if(host.clientWidth!==seenW){seenW=host.clientWidth;requestAnimationFrame(size)}});ro.observe(host);document.fonts&&document.fonts.ready.then(draw);
   return{set(p,text,still){P=p;cv.setAttribute("aria-label",text);cancelAnimationFrame(raf);raf=0;size();if(still||o.still){pr=1;draw()}else{pr=0;t0=performance.now();raf=requestAnimationFrame(loop)}},get pic(){return P},stop(){cancelAnimationFrame(raf);ro.disconnect()},kinds:Object.keys(kinds)}}

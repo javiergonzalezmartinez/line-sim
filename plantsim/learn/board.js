@@ -39,7 +39,7 @@ function board(host,o){
   function loop(t){raf=0;const dt=Math.min(.1,(t-last)/1000);last=t;if(play&&seen){T+=dt*(o.speed||3);if(T>P.horizon-1)T=P.warmup;draw(t)}if(play&&seen)raf=requestAnimationFrame(loop)}
   const go=()=>{if(!raf&&play&&seen){last=performance.now();raf=requestAnimationFrame(loop)}};
   function size(){const w=host.clientWidth;Z=w>540?1.3:1;W=w/Z;FOOT=crews.length?64:0;H=rows.length*LANE+FOOT;const d=Math.min(2,devicePixelRatio||1);cv.width=w*d;cv.height=H*Z*d;cv.style.height=H*Z+"px";[...hits.children].forEach(b=>{b.style.height=LANE*Z+"px"});draw(performance.now())}
-  const ro=new ResizeObserver(size);ro.observe(host);const io=new IntersectionObserver(e=>{seen=e[e.length-1].isIntersecting;go()});io.observe(host);document.fonts&&document.fonts.ready.then(()=>draw(performance.now()));
+  let seenW=0;const ro=new ResizeObserver(()=>{if(host.clientWidth!==seenW){seenW=host.clientWidth;requestAnimationFrame(size)}});ro.observe(host);const io=new IntersectionObserver(e=>{seen=e[e.length-1].isIntersecting;go()});io.observe(host);document.fonts&&document.fonts.ready.then(()=>draw(performance.now()));
   return{
     /** Show a run. Keeps the clock, so that two versions of a plant are seen at the same moment. */
     set(p,r,names,want,people=[]){const first=!R;P=p;R=r;const tint=x=>TINT[p.products.indexOf(x)%3];
