@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Fábricas line-sim</title>
+<meta name="claude:search" content="Curso y simulador de fábricas en español. Tres lecciones cortas con una planta animada: ves dónde se atascan los lotes, apuestas por una mejora, la simulas y comparas el resultado con una fórmula. También abre un simulador en 3D para crear tu propia planta. Fondo naranja con máquinas y cajas dibujadas.">
+<meta name="description" content="Aprende cómo se atasca una fábrica: apuesta, prueba y compara. Simulador de plantas inventadas, en tu navegador.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+%%FONTS%%
+:root{color-scheme:light dark;--o:#ff4f00;--ink:light-dark(#17120d,#f6f1ec);--bg:light-dark(#fff,#17120d);--soft:light-dark(#655a50,#b9aea4);--line:light-dark(#ddd5cd,#40372f);--well:light-dark(#f5f1ed,#241d17);--k:#17120d;--no:light-dark(#b3141d,#ff8b80);--yes:light-dark(#0b6b43,#62d79f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Barlow Semi Condensed',Barlow,system-ui,sans-serif;font-weight:600;line-height:1.08;margin:0;text-wrap:balance}h1{font-size:clamp(36px,6vw,58px)}h2{font-size:clamp(27px,3.6vw,38px)}h3{font-size:21px}
+p{margin:0;max-width:62ch;text-wrap:pretty}a{color:inherit;text-underline-offset:3px}b{font-weight:600}
+button,.btn{font:600 17px/1.2 Barlow,system-ui,sans-serif;color:inherit;background:none;border:2px solid currentColor;border-radius:6px;min-height:48px;padding:10px 18px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.go{background:var(--ink);color:var(--bg);border-color:var(--ink)}button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid #2f6fe0;outline-offset:2px}[hidden]{display:none!important}
+.in{max-width:1180px;margin:auto;padding-inline:max(18px,env(safe-area-inset-left))}.o{background:var(--o);color:var(--k)}.o .go{background:var(--k);color:#fff;border-color:var(--k)}
+.bar{display:flex;align-items:center;flex-wrap:wrap;gap:0 20px;min-height:58px}.bar a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none;font-weight:600}.bar a:first-child{margin-right:auto;font:600 22px 'Barlow Semi Condensed',Barlow,sans-serif}.bar a:hover{text-decoration:underline}
+.hero{display:grid;gap:22px;padding-block:18px 0}.hero p{font-size:19px;margin:14px 0 20px}.acts{display:flex;flex-wrap:wrap;gap:10px}
+.host{position:relative;margin-inline:-18px}.host canvas{display:block;width:100%}.hits{position:absolute;inset:0;pointer-events:none}.hits button{display:block;width:100%;min-height:0;border:0;border-radius:0;pointer-events:auto;padding:0}.hits button:hover{background:rgba(255,255,255,.18)}.hits button:focus-visible{outline-offset:-3px;outline-color:var(--k)}
+.sec{padding-block:clamp(36px,6vw,70px)}.sec>p{margin-top:10px;color:var(--soft)}
+#list{list-style:none;padding:0;margin:26px 0 0;border-bottom:1px solid var(--line)}#list a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 18px;padding:20px 0;border-top:1px solid var(--line);text-decoration:none;align-items:center}#list p{color:var(--soft);grid-column:1}#list .go{grid-column:2;grid-row:1/4}#list a:hover h3{text-decoration:underline}#list small{font-size:15px;color:var(--soft)}
+.next{margin-top:18px!important}.sim{display:grid;gap:26px}.sim img{width:100%;height:auto;display:block;border-radius:6px}.sim .acts{margin-top:22px}.facs{display:flex;flex-wrap:wrap;gap:0 20px;margin-top:14px}.facs a{min-height:44px;display:inline-flex;align-items:center;font-weight:600}
+.dark{background:var(--well)}footer{padding-block:28px 40px;color:var(--soft);font-size:15px}footer p+p{margin-top:8px}
+@media(min-width:900px){.hero{grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:44px;align-items:center;padding-block:30px 44px}.hero .host{margin:0}.sim{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:50px;align-items:center}}
+/* a lesson */
+#steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;list-style:none;margin:16px 0 0;padding:0;font-size:15px;font-weight:600}#steps li{border-top:5px solid rgba(23,18,13,.25);padding-top:5px}#steps .on{border-color:var(--k)}#steps button{all:unset;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding-bottom:6px}#steps button:focus-visible{outline:3px solid #fff}
+.lh{padding-bottom:12px}.lh h1{font-size:clamp(30px,4.6vw,44px)}.view{display:flex;align-items:center;gap:8px;padding-block:8px 12px;flex-wrap:wrap}.view button{min-height:44px;padding:6px 11px;font-size:16px}.view output{font-size:15px;margin-right:auto;font-weight:600;font-variant-numeric:tabular-nums}.view [aria-pressed=true]{background:var(--k);color:#fff;border-color:var(--k)}
+.card{padding-block:26px 48px;display:grid;gap:18px;align-content:start;scroll-margin-top:0}.card h2{font-size:clamp(25px,3vw,32px)}.say{min-height:1.5em;font-weight:600}.no{color:var(--no)}.yes{color:var(--yes)}.fine{color:var(--soft);font-size:15px}
+.opts{display:grid;gap:8px}.opts button{justify-content:space-between;text-align:left;gap:4px 16px;border:2px solid var(--line);width:100%;padding:12px 14px}.opts button:hover{border-color:var(--ink)}.opts small{font-weight:400;font-size:15px;color:var(--soft);text-align:right;flex:0 1 auto}.opts [aria-pressed=true]{background:var(--o);border-color:var(--o);color:var(--k)}.opts [aria-pressed=true] small{color:var(--k)}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--o);cursor:pointer}.gu label,.knob{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:baseline}.gu output{font:600 34px/1 'Barlow Semi Condensed',sans-serif}.gu input,.knob input{grid-column:1/-1}.knob{font-size:16px}.knob output{font-weight:600;font-variant-numeric:tabular-nums}.knob input{height:36px}
+.res{list-style:none;padding:0;margin:0}.res button{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 14px;padding:12px 10px;border-top:1px solid var(--line);cursor:pointer}.res li:last-child button{border-bottom:1px solid var(--line)}.res button:hover{background:var(--well)}.res button:focus-visible{outline:3px solid #2f6fe0}.res [aria-pressed=true]{background:var(--well)}.res em{font-style:normal;font-weight:600;font-variant-numeric:tabular-nums}.res small{grid-column:1/-1;font-size:15px;color:var(--soft)}
+.track{grid-column:1/-1;position:relative;height:14px;background:var(--line)}.track i{position:absolute;inset:0 auto 0 0;background:var(--ink)}.res [aria-pressed=true] .track i{background:var(--o)}.track u{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:#2f6fe0}
+.wip svg{display:block;width:100%;height:112px}.wip p{font-size:15px;color:var(--soft)}.wip b{color:var(--o)}
+.tool{background:var(--well);border-radius:8px;padding:18px;display:grid;gap:14px}.duel{display:grid;grid-template-columns:1fr 1fr;gap:14px}.duel strong{display:block;font:600 clamp(34px,8vw,48px)/1 'Barlow Semi Condensed',sans-serif;font-variant-numeric:tabular-nums}.duel .inf{font-size:24px;line-height:1.05}.duel span{font-size:15px;color:var(--soft)}.formula{font-size:15px;border-left:0;padding:10px 12px;background:var(--bg);border-radius:4px;max-width:none}.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{min-height:44px;font-size:15px;padding:6px 12px;border:2px solid var(--line);text-align:left}.chips [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(min-width:980px){.les{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,6fr)}.les .o .in,.les .paper .in{max-width:none}.les .o .in{padding-left:max(24px,calc(50vw - 590px));padding-right:28px}.les .paper .in{padding-inline:34px max(24px,calc(50vw - 590px))}.les .stick{position:sticky;top:0}.les>.o{min-height:100vh}.host{margin-inline:0}}
+@media(max-width:480px){.opts button{display:grid}.opts small{text-align:left}#steps{font-size:14px}}
+</style></head><body>
+<div id="home">
+<div class="o"><div class="in"><nav class="bar" aria-label="Principal"><a href="#inicio">line-sim</a><a href="#aprender">Aprender</a><a href="#simular">Simular</a></nav>
+<div class="hero"><div><h1>Aprende por qué se atasca una fábrica</h1><p>Mira una planta en marcha, apuesta por una mejora y comprueba si acertabas. No hace falta saber de fábricas.</p><div class="acts"><a class="btn go" id="start" href="#leccion-prensa">Empezar a aprender</a><a class="btn" href="plant3d.html">Simular mi planta</a></div></div><div class="host" id="hero"></div></div></div></div>
+<section class="sec in" id="aprender"><h2>Tres lecciones, tres sorpresas</h2><p>En cada una ves un problema, apuestas, lo pruebas en la planta y entiendes por qué ha pasado.</p><ul id="list"></ul><p class="next">Las próximas serán sobre OEE, kanban, averías y mantenimiento, y tamaño de lote, con un reto final.</p></section>
+<section class="dark" id="simular"><div class="in sec sim"><div><h2>Simula tu propia planta</h2><p style="margin-top:12px">Dibuja tus etapas o sácalas de un Excel de producción. Luego prueba cambios, mira qué mejorar primero y qué pedidos llegarán tarde. Los datos no salen de tu navegador.</p><div class="acts"><a class="btn go" href="plant3d.html#crear">Crear mi planta</a><a class="btn" href="plant3d.html#historico">Traer un Excel</a></div><p style="margin-top:24px">O empieza por una de estas fábricas:</p><div class="facs"><a href="plant3d.html#farmaceutica">Farmacéutica</a><a href="plant3d.html#automocion">Automoción</a><a href="plant3d.html#alimentacion">Yogures</a><a href="plant3d.html#hogar">Detergentes</a><a href="plant3d.html#montaje">Bicicletas</a></div></div><a href="plant3d.html#automocion"><img src="%%PHOTO%%" width="1100" height="472" alt="Vista en 3D de una planta de automoción, con prensas, soldadura, montaje y un camión"></a></div></section>
+<footer class="in"><p>Para quien quiera más detalle, hay <a href="avanzado.html">%%COUNT%% análisis avanzados</a>, casi todos en inglés.</p><p>Todas las fábricas y sus datos son inventados. Los resultados sirven para aprender y comparar ideas, no describen ninguna planta real.</p><p><a href="https://github.com/javiergonzalezmartinez/line-sim">Código en GitHub</a>, con licencia MIT. Hecho por <a href="https://javiergonzalezmartinez.github.io/javiergonzalezmartinez/">Javier González Martínez</a>.</p></footer>
+</div>
+<div id="lesson" class="les" hidden>
+<div class="o"><div class="stick"><div class="in"><nav class="bar" aria-label="Principal"><a href="#aprender">Todas las lecciones</a><a href="plant3d.html">Simular</a></nav><div class="lh"><h1 id="lname" tabindex="-1"></h1><ol id="steps"></ol></div><div class="host" id="stage"></div><div class="view"><output id="clock"></output><span id="ab" role="group" aria-label="Qué planta ves"><button type="button" id="abA">Antes</button> <button type="button" id="abB">Después</button></span><button type="button" id="pp">Pausa</button></div></div></div></div>
+<main class="paper"><div class="in card" id="card"></div></main>
+</div>
+<script>const PLANTS=%%PLANTS%%;</script>
+<script>
+{
+%%ENGINE%%
+%%LESSONS%%
+%%BOARD%%
+%%APP%%
+}
+</script></body></html>

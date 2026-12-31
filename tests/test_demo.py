@@ -25,7 +25,14 @@ class DemoTest(unittest.TestCase):
             self.assertTrue(all(ok for _, _, ok in res), res)
             self.assertEqual(len(res), len(demo.PAGES))
             self.assertIn("index.html", os.listdir(d))
-            self.assertIn("illustrative", read(d, "index.html"))
+            cover, more = read(d, "index.html"), read(d, "avanzado.html")
+            self.assertIn("inventados", cover); self.assertIn("ilustrativos", more)
+            self.assertEqual(more.count("<li><a "), len(demo.PAGES))
+            for href in set(re.findall(r'href="([\w.-]+\.html)', cover + more)):      # every link between pages leads somewhere
+                self.assertIn(href, os.listdir(d))
+
+    def test_every_page_has_a_spanish_title(self):
+        self.assertEqual(set(demo.TITLES), {p[0] for p in demo.PAGES})
 
 if __name__ == "__main__":
     unittest.main()
