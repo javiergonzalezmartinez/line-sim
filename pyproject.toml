@@ -17,7 +17,7 @@ plantsim-demo = "plantsim.demo:main"
 linesim = "linesim.cli:main"
 
 [tool.setuptools]
-packages = ["linesim", "plantsim", "plantsim.view3d", "plantsim.vendor", "plantsim.spec", "plantsim.examples"]
+packages = ["linesim", "plantsim", "plantsim.view3d", "plantsim.learn", "plantsim.vendor", "plantsim.spec", "plantsim.examples"]
 
 [tool.setuptools.package-dir]
 "plantsim.spec" = "spec"           # the tables stay at the top of the repository and travel with the package
@@ -26,6 +26,7 @@ packages = ["linesim", "plantsim", "plantsim.view3d", "plantsim.vendor", "plants
 [tool.setuptools.package-data]
 "plantsim" = ["engine.js"]
 "plantsim.view3d" = ["*.js", "page.html"]
+"plantsim.learn" = ["*.js", "page.html", "*.png", "fonts/*"]
 "plantsim.vendor" = ["*"]
 "plantsim.spec" = ["*.json"]
 "plantsim.examples" = ["*.json", "*.csv"]

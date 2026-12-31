@@ -48,6 +48,13 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual((o["message"], o["wide"]), (False, True))
         self.assertEqual(len(set(o["lead"])), 5)
 
+    def test_a_link_opens_a_factory_the_editor_or_the_log_reader(self):
+        for link, name, edit, hist in (("montaje", "Montaje: bicicletas", False, False), ("crear", None, True, False), ("historico", "Automoción: piezas estructurales", False, True)):
+            o = self.run_page(("automotive", "assembly"), """out.name = $("name").textContent; out.edit = !$("edit").hidden; out.hist = !$("hist").hidden;""", before=f"self.Worker = undefined; location.hash = '{link}';")
+            self.assertEqual((o["edit"], o["hist"]), (edit, hist), link)
+            if name:
+                self.assertEqual(o["name"], name)
+
     def test_editor_scenarios_and_challenge(self):
         o = self.run_page(("automotive", "food"), """
           $("tnew").click(); await sleep(500); out.steps = document.querySelectorAll("#eSteps details[data-n]").length; out.saved = $("eMsg").textContent; const was = sim().R.leadDays;

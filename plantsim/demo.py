@@ -1,9 +1,10 @@
 """One-command offline demo: python3 -m plantsim.demo [outdir]
 Runs the CLI on the bundled synthetic examples and writes every HTML page
-plus an index.html. Everything is simulated; example values are illustrative."""
+plus the cover with the course (index.html) and the list of pages (avanzado.html). Everything is simulated; example values are illustrative."""
 import html, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
+from . import learn
 from .paths import data
 from .cli import FME, LOGS, MANY, OUTPUTS, PLANT, RUN
 
@@ -76,11 +77,31 @@ PAGES = [
 ]
 EXTRA = {"guard.html": ["--guards", "24,72,168", "--seeds", "10"]}
 
-INDEX = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>line-sim demo</title><style>
-body{font:16px/1.5 system-ui,sans-serif;margin:0 auto;padding:24px 16px 48px;max-width:1080px;color:#070f26}h1{margin:0 0 4px}h2{font-size:18px;margin:28px 0 8px;color:#005b96}
-ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:0 24px}li{border-top:1px solid #d5dce4}
-a{display:block;padding:10px 0;color:inherit;text-decoration:none}a:hover{color:#005b96;text-decoration:underline}.bad{color:#b3261e;padding:10px 0;display:block}</style></head><body>
-<h1>line-sim demo</h1><p>Fictitious plant, simulated. Example values are illustrative placeholders.</p>%s</body></html>"""
+# The titles of the advanced list, in Spanish like the cover. The pages themselves are in English, except those in SPANISH.
+TITLES = {
+ "dashboard.html": "Planta animada con panel de datos", "plant.html": "Planta en 2D", "plant3d.html": "Cinco fábricas en 3D", "automotive.html": "Automoción: planta con panel", "food.html": "Yogures: planta con panel",
+ "home_care.html": "Detergentes: planta con panel", "assembly.html": "Bicicletas: planta con panel", "kpis.html": "Indicadores a partir de los eventos", "handling.html": "Estados de cada unidad de carga", "transport.html": "Transportes y carretillas",
+ "quality.html": "Estado de calidad de los lotes", "process.html": "Señales de proceso", "whatif.html": "Comparar dos plantas, A y B", "mqtt.html": "Mensajes MQTT y OPC UA", "energy.html": "Energía", "flow.html": "Mapa de calor, flujo y Gantt", "oee.html": "OEE",
+ "bottleneck.html": "Cuello de botella que se mueve", "calibrate.html": "Calibrar el modelo con datos conocidos", "dispatch.html": "Colas: por llegada o por producto", "guard.html": "Límite de espera al agrupar productos", "due.html": "Colas: por llegada o por fecha de entrega",
+ "rules.html": "Cuatro reglas de cola comparadas", "warmup.html": "Cuánto tarda la simulación en estabilizarse", "reps.html": "Cuántas simulaciones hacen falta", "yield.html": "Umbral de rendimiento", "expiry.html": "Límite de tiempo en espera",
+ "entry.html": "Errores al teclear datos", "printer.html": "Impresora de etiquetas parada", "backuptest.html": "Copias de seguridad y restauración", "interlock.html": "Enclavamiento que salta en una fase", "presence.html": "Falta la lectura de presencia",
+ "clockskew.html": "Relojes descuadrados", "seqbuffer.html": "Mensajes desordenados", "scalesettle.html": "Báscula inestable", "ganttcap.html": "Gantt de cada máquina", "qualpool.html": "Tarea hecha por alguien sin cualificar", "authcheck.html": "Operación sin autorización",
+ "auditfail.html": "Fallo al guardar el registro de auditoría", "dupid.html": "Identificador duplicado", "negstock.html": "Existencias negativas", "stockcount.html": "Descuadre de existencias", "hushscan.html": "Lectura de una unidad equivocada", "labelmis.html": "Etiqueta equivocada",
+ "caldue.html": "Calibración vencida", "rework.html": "Repetir trabajo", "calib2.html": "Calibrar dos parámetros a la vez", "little.html": "Ley de Little", "pmsweep.html": "Cada cuánto hacer mantenimiento preventivo", "crn.html": "Las mismas semillas o distintas",
+ "conwip.html": "Cuántos lotes dejar entrar a la vez", "levers.html": "Qué mejorar primero (farmacéutica)", "levers_automotive.html": "Qué mejorar primero (automoción)", "levers_food.html": "Qué mejorar primero (yogures)", "levers_home_care.html": "Qué mejorar primero (detergentes)",
+ "roadmap_automotive.html": "Hoja de ruta de mejoras (automoción)", "informe_farmaceutica.html": "Informe ejecutivo (farmacéutica)", "capacity_automotive.html": "Cuánto aguanta la planta (automoción)", "stops_automotive.html": "Y si se para una máquina (automoción)",
+ "levers_assembly.html": "Qué mejorar primero (bicicletas)", "combination_automotive.html": "La mejor combinación de mejoras (automoción)", "orders_automotive.html": "Qué pedidos llegarán tarde (automoción)", "sensitivity.html": "Qué dato influye más",
+ "pareto.html": "Pareto de horas perdidas", "pm.html": "Con y sin mantenimiento preventivo",
+}
+SPANISH = {"plant3d.html", "informe_farmaceutica.html"}
+GROUPS = {PLANT: "Ver la planta", LOGS: "Registros", RUN: "Analizar una simulación", MANY: "Comparar muchas simulaciones", FME: "Fallos y sus controles"}
+
+INDEX = """<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Análisis avanzados de line-sim</title><style>
+:root{color-scheme:light dark}body{font:17px/1.5 Barlow,system-ui,sans-serif;margin:0;color:light-dark(#17120d,#f6f1ec);background:light-dark(#fff,#17120d)}header{background:#ff4f00;color:#17120d;padding:14px 18px 26px}header>*,main{max-width:1080px;margin-inline:auto}main{padding:8px 18px 48px}
+h1{margin:10px auto 6px;font-size:clamp(30px,5vw,44px);line-height:1.1}p{margin:0 auto}header a{font-weight:600;display:inline-flex;min-height:44px;align-items:center;color:inherit}h2{font-size:22px;margin:32px 0 8px}
+ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:0 28px}li{border-top:1px solid light-dark(#ddd5cd,#40372f)}
+li a,.bad{display:block;padding:11px 0;color:inherit;text-decoration:none}li a:hover{text-decoration:underline}small{color:light-dark(#655a50,#b9aea4)}.bad{color:light-dark(#b3141d,#ff8b80)}a:focus-visible{outline:3px solid #2f6fe0}</style></head><body>
+<header><p><a href="index.html">Volver a la portada</a></p><h1>Análisis avanzados</h1><p>Plantas inventadas y datos ilustrativos. Las páginas están en inglés, salvo las que dicen «en español».</p></header><main>%s</main></body></html>"""
 
 
 def _group(flags):
@@ -89,7 +110,7 @@ def _group(flags):
 
 
 def build(out, root=None, pages=PAGES, workers=None):
-    """Write every page and an index; returns [(file, title, ok)]. Each page is one CLI call, several at a time."""
+    """Write the cover with the course (index.html), every advanced page and their list (avanzado.html); returns [(file, title, ok)]. Each page is one CLI call, several at a time."""
     root = root or os.path.dirname(data("examples"))
     out = os.path.abspath(out)
     os.makedirs(out, exist_ok=True)
@@ -109,10 +130,11 @@ def build(out, root=None, pages=PAGES, workers=None):
     for group in (PLANT, LOGS, RUN, MANY, FME):
         items = [(n, t, ok) for (n, t, ok), pg in zip(done, pages) if _group(pg[3]) == group]
         if items:
-            body += f"<h2>{html.escape(group)}</h2><ul>" + "".join(
-                f'<li><a href="{html.escape(n)}">{html.escape(t)}</a></li>' if ok else f'<li><span class="bad">{html.escape(t)} (failed)</span></li>' for n, t, ok in items) + "</ul>"
-    with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
-        f.write(INDEX.replace("%s", body))
+            body += f"<h2>{html.escape(GROUPS[group])}</h2><ul>" + "".join(
+                f'<li><a href="{html.escape(n)}">{html.escape(TITLES.get(n, t))}{" <small>en español</small>" if n in SPANISH else ""}</a></li>' if ok else f'<li><span class="bad">{html.escape(TITLES.get(n, t))} (ha fallado)</span></li>' for n, t, ok in items) + "</ul>"
+    for name, text in (("avanzado.html", INDEX.replace("%s", body)), ("index.html", learn.render(len(pages)))):
+        with open(os.path.join(out, name), "w", encoding="utf-8") as f:
+            f.write(text)
     return done
 
 
