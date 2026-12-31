@@ -1,0 +1,407 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Pharma plant simulation (fictitious)</title><style>
+body{font:14px/1.4 system-ui,sans-serif;margin:0;color:#070f26;background:#f4f6f9}
+header{background:#070f26;color:#fff;padding:12px 20px}h1{margin:0;font-size:19px}
+main{padding:10px 20px 24px;max-width:1180px}
+.note{margin:10px 0;padding:8px 12px;border-left:4px solid #c98a00;background:#fff6d6}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
+button{background:#005b96;color:#fff;border:0;border-radius:4px;padding:6px 14px;font-size:14px;cursor:pointer}
+button.sec{background:#fff;color:#005b96;border:1px solid #005b96}
+input[type=range]{flex:1;min-width:200px}
+.cards{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}.card{background:#fff;border:1px solid #d5dce4;border-radius:6px;padding:6px 12px}
+.card small{display:block;color:#4a5668}.card b{font-size:18px}
+svg{background:#fff;border:1px solid #d5dce4;border-radius:6px}
+.lg span{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 12px}
+.grid{display:grid;grid-template-columns:1fr 250px;gap:12px}@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.panel{background:#fff;border:1px solid #d5dce4;border-radius:6px;padding:8px 12px;font-size:13px}
+.panel h3{margin:6px 0;font-size:13px;color:#005b96}.panel label{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:3px 0}
+.panel input[type=number]{width:62px}
+#log{border-collapse:collapse;width:100%;font:12px ui-monospace,monospace;background:#fff}#log th{background:#070f26;color:#fff;text-align:left;padding:4px 6px}#log td{padding:3px 6px;border-top:1px solid #e3e8ee;vertical-align:top}.chip{color:#fff;border-radius:3px;padding:0 5px;font-size:11px}
+@media(max-width:700px){#log,#tw_log{display:block;overflow-x:auto}main{padding:8px 12px 24px}}
+.foot{margin-top:18px;overflow-wrap:anywhere;font-size:12px;color:#4a5668}.foot a,.foot span.u{color:#005b96}h2{color:#005b96;font-size:16px;margin:16px 0 6px}
+</style></head><body><header><h1>Pharma plant simulation (fictitious)</h1></header><main>
+<div class="note"><b>Fictitious plant, illustrative numbers.</b> Generic oral-solid-dose process. Simulated, not measured, not validated against any real site. A small browser tool, not a replacement for a full simulation package.</div>
+<div class="cards"><div class="card"><small>Throughput (steady state)</small><b id="k_tp"></b></div>
+<div class="card"><small>Mean lead time</small><b id="k_lt"></b></div><div class="card"><small>Busiest stage</small><b id="k_bn"></b></div>
+<div class="card"><small>Vehicles busy</small><b id="k_fk"></b></div>
+<div class="card"><small>Lots rejected (QA)</small><b id="k_rej"></b></div><div class="card"><small>Picks where FEFO differs from FIFO</small><b id="k_fefo"></b></div>
+<div class="card"><small>Blocked resource-hours (finite buffers)</small><b id="k_blk"></b></div><div class="card"><small>Clock</small><b id="clock"></b></div><div class="card"><small>Lots/batches finished</small><b id="fin"></b></div><div class="card"><small>In the plant now</small><b id="wip"></b></div></div>
+<div class="bar"><button id="pp">Pause</button><label>Speed <select id="sp"><option value="0.5">0.5 h/s (watch trips)</option><option value="2">2 h/s</option><option value="6">6 h/s</option><option value="12" selected>12 h/s</option><option value="24">1 day/s</option><option value="72">3 days/s</option></select></label>
+<input id="sl" type="range" min="0" max="100" step="1" value="0"></div>
+<div class="grid"><div><svg id="v" viewBox="0 0 1060 292" width="100%"></svg>
+<div class="lg">Product:<span style="background:#005b96"></span>A<span style="background:#7a3fb0"></span>B<span style="background:#d1495b"></span>C <span style="background:#c98a00"></span>waiting <span style="background:#00857c"></span>working or moving &nbsp; <b>&#9632;</b> vehicle carrying a lot</div></div>
+<div class="panel" id="panel"><h3>Parameters (re-run live)</h3></div></div>
+<h2>Signals and transactions (simulated)</h2>
+<div class="bar" id="evbar"></div>
+<table id="log"><thead><tr><th>Time</th><th>Kind</th><th>Source</th><th>Lot</th><th>Event</th></tr></thead><tbody></tbody></table>
+<svg id="ec" viewBox="0 0 1060 150" width="100%"></svg>
+<h2>Plant over time</h2><svg id="c" viewBox="0 0 1060 210" width="100%"></svg>
+<h2>Utilisation per stage (steady state)</h2><svg id="u" viewBox="0 0 1060 254" width="100%"></svg>
+<div class="foot"><b>About the signal layer.</b> PLC and sensor events (door sensors, scans, scales, conveyors, palletizer, labelling, serialization) and WMS, ERP and QA events are generated from the simulated material flow, with invented values. The "SAP-style" events are <b>simulated, not a real SAP integration</b>. They only use generic concepts and the movement types 101 (goods receipt for purchase or production order), 261 (goods issue to production order) and 321 (transfer posting from quality inspection to unrestricted-use stock), as named on the public SAP Learning pages:
+<span class="u">learning.sap.com/courses/inventory-management-and-physical-inventory-in-sap-s-4hana/posting-a-goods-receipt-with-reference</span>,
+<span class="u">learning.sap.com/courses/implementing-sap-s-4hana-cloud-public-edition-manufacturing/executing-production-orders_eebd35c8-b7ed-4f36-bd4a-fb527dfa1322</span>,
+<span class="u">learning.sap.com/courses/inventory-management-and-physical-inventory-in-sap-s-4hana/performing-transfer-postings</span> (checked 1 Oct 2026). Document numbers are simulated sequence numbers. No SAP field names or transaction codes are used. Serial shipping container code is a GS1 concept.</div></main><script>
+// Browser/Node port of plantsim/model.py. Same semantics; own seeded RNG (results match Python exactly only when nothing is random).
+// Covers every plant feature of the Python model except `sync_streams` (it only pairs random draws between scenarios).
+// Each lot has a trace `t` with one record per visited stage: [stage, arrive, start, end, leave, unit, seized, segments].
+//   start: after changeover, maintenance and material wait. leave: later than end only when the next buffer was full.
+//   unit: which machine or vehicle (null for waits, waves and holds). seized: when that unit was taken.
+//   segments: what the unit did from seized to end, as ["pm"|"setup"|"short"|"busy"|"repair", from, to].
+function makeRng(seed){let a=(seed>>>0)||1;const u=()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  const norm=()=>{let x=0,y=0;while(x===0)x=u();y=u();return Math.sqrt(-2*Math.log(x))*Math.cos(2*Math.PI*y)};
+  const gam=k=>{if(k<1){return gam(k+1)*Math.pow(u()||1e-12,1/k)}const d=k-1/3,c=1/Math.sqrt(9*d);for(;;){let x,v;do{x=norm();v=1+c*x}while(v<=0);v=v*v*v;const r=u();if(r<1-0.0331*x*x*x*x||Math.log(r)<0.5*x*x+d*(1-v+Math.log(v)))return d*v}};
+  const beta=(a,b)=>{const x=gam(a),y=gam(b);return x/(x+y)};
+  return{u,beta,gamma:(mean,cv)=>{if(mean<=0)return 0;if(cv<=0)return mean;const k=1/(cv*cv);return gam(k)*mean/k}}}
+function nextWindow(t,s){if(!s.window&&(s.workdays==null||s.workdays>=7))return t;const o=s.window?s.window[0]:0,c=s.window?s.window[1]:24,wd=s.workdays==null?7:s.workdays;
+  for(let i=0;i<14;i++){const day=Math.floor(t/24),h=t-day*24;if(day%7<wd){if(h<o)return day*24+o;if(h<c)return t}t=(day+1)*24}return t}
+function nextOpen(t,s){for(let i=0;i<50;i++){t=nextWindow(t,s);let moved=false;for(const [a,b] of (s.breaks||[])){const h=t-Math.floor(t/24)*24;if(a<=h&&h<b){t+=b-h;moved=true}}if(s.stop&&t>=s.stop[0]&&t<s.stop[0]+s.stop[1]){t=s.stop[0]+s.stop[1];moved=true}if(!moved)return t}return t}
+function nextWave(t,w){const day=Math.floor(t/24),ws=[...w].sort((a,b)=>a-b);for(let d=day;d<day+8;d++)for(const x of ws)if(d*24+x>=t)return d*24+x;return t}
+function resolveMoves(P){if(!(P.layout&&P.m_per_px>0))return;const pos={};P.layout.forEach(l=>pos[l.id]=[l.x+l.w/2,l.y+l.h/2]);
+  P.stages.forEach((s,i)=>{if(s.kind==="move"&&s.vehicle!=="pipe"&&s.vehicle!=="conveyor"){const a=pos[P.stages[i-1].loc],b=pos[P.stages[i+1].loc],m=(Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]))*P.m_per_px;s.hours=(m/((P.speed_kmh||6)*1000/60)+(P.handling_min==null?6:P.handling_min))/60}})}
+// Mean time of a lot at a stage: hours_factor scales process stages only, not moves or rack positions (waits with a capacity)
+const realProcess=s=>s.kind==="process"&&s.capacity==null,meanHours=(P,s,p)=>s.hours*(P.hours_factor&&realProcess(s)?P.hours_factor[p]:1);
+// FME-022: one yield draw from Beta(mean, cv); true when it is below the threshold of the stage
+function yieldLow(rng,s){if(!s.yield_min||!s.yield_mean)return false;const m=s.yield_mean,cv=Math.max(s.yield_cv==null?0.02:s.yield_cv,1e-6),k=m*(1-m)/((cv*m)**2)-1;if(k<=0)throw new Error("yield_cv too large for this yield_mean");return rng.beta(m*k,(1-m)*k)<s.yield_min}
+// One lot on one unit, from the moment it is seized: maintenance, changeover, material wait, process, breakdowns, repeats. Used by both engines.
+// With people, the work waits while there are not enough of them on shift, and goes on where it was
+function crewChange(c,need,t,there){const end=t+336;while(t<end){if((crewSize(c,t)>=need-1e-9)===there)return t;t=nextShift(c,t)}return Infinity}
+function serve(P,rng,s,u,product,seized,credit,stat,inWin){const seg=[],team=s.crew?P.crews[s.crew]:null,need=s.crew_n==null?1:s.crew_n;let c=seized;const cv=s.cv==null?0.1:s.cv,mean=meanHours(P,s,product);
+  const put=(kind,d)=>{if(d>0){seg.push([kind,c,c+d]);if(kind!=="short")credit(kind,c,c+d);c+=d}};
+  const add=(kind,d)=>{if(team){let stop=s.stop;while(d>1e-9){c=crewChange(team,need,c,true);const cut=stop&&c<=stop[0]&&stop[0]<c+d?stop[0]:Infinity,b=Math.min(c+d,crewChange(team,need,c,false),cut);
+      if(b>c){seg.push([kind,c,b]);if(kind!=="short")credit(kind,c,b);d-=b-c;c=b}if(b===cut){put("repair",stop[1]);stop=null}}return}
+    if(s.stop&&d>0&&c<=s.stop[0]&&s.stop[0]<c+d){const a=s.stop[0]-c;put(kind,a);put("repair",s.stop[1]);d-=a}put(kind,d)};      // a one-off stop of the resource falls inside
+  if(s.pm_every_h&&(u.sincePm||0)>=s.pm_every_h){add("pm",s.pm_hours||0);u.sincePm=0}
+  if(u.last!==null&&u.last!==product&&(s.changeover||0)>0)add("setup",s.changeover);
+  u.last=product;if(s.shortage_p&&rng.u()<s.shortage_p)add("short",rng.gamma(s.shortage_hours||0,0.5));
+  const start=c;let dur=rng.gamma(mean,cv);
+  for(;;){add("busy",dur);u.sincePm=(u.sincePm||0)+dur;
+    if(s.breakdown_p&&rng.u()<Math.min(1,s.breakdown_p*(1+(s.wear_per_100h||0)*u.sincePm/100)))add("repair",rng.gamma(s.repair||0,0.5));
+    const low=yieldLow(rng,s);if(low&&inWin(c))stat.low++;
+    if(low||(s.retest_p&&rng.u()<s.retest_p)){if(inWin(c))stat.reruns++;dur=rng.gamma(mean,cv);continue}break}
+  return{start,end:c,seg}}
+// Same rule as model.simulate: the event-driven engine only when the plant uses a feature that needs it
+const needsDES=P=>P.stages.some(x=>x.buffer!=null||x.pm_every_h)||(P.dispatch||"fifo")!=="fifo"||P.hours_factor!=null||P.conwip!=null||P.stages.some(x=>x.crew);
+const dueDate=(P,b)=>b.due!=null?b.due:b.r+(typeof P.due_h==="object"?P.due_h[b.p]:P.due_h);
+function check(P){const bad=m=>{throw new Error(m)};
+  if(P.dispatch!=null&&!["fifo","same_product_first","edd","spt","cr"].includes(P.dispatch))bad("dispatch must be fifo, same_product_first, edd, spt or cr");
+  if(["edd","cr"].includes(P.dispatch)&&P.due_h==null&&!(P.arrivals&&P.arrivals.every(a=>a[2]!=null)))bad("dispatch edd and cr need due_h");
+  if(P.conwip!=null&&P.conwip<1)bad("conwip must be >= 1");
+  P.stages.forEach(s=>{if(s.retest_p>=1)bad(s.name+": retest_p must be < 1")})}
+function simulate(P){check(P);resolveMoves(P);P.stages.forEach(s=>{if(s.shortage_p!=null&&(!(s.shortage_p>=0&&s.shortage_p<=1)||(s.shortage_p>0&&s.kind!=="process"&&s.capacity==null)))throw new Error(s.name+": shortage_p must be 0..1 and only applies to process stages")});P.stages.forEach(s=>{for(const [a,b] of (s.breaks||[]))if(!(a>=0&&a<b&&b<=24))throw new Error(s.name+": each break must satisfy 0 <= from < to <= 24")});P.stages.forEach(s=>{if(s.capacity!=null){if(s.kind!=="wait"||s.capacity<1)throw new Error(s.name+": capacity must be >= 1 and only applies to wait stages");s.kind="process";s.servers=s.capacity}});if(needsDES(P))return simulateDES(P);
+  const rng=makeRng(P.seed||1),S=P.stages,n=S.length,keys=S.map((s,k)=>s.pool||String(k));
+  const units={};keys.forEach((key,k)=>{if(!units[key])units[key]=Array.from({length:S[k].servers||1},()=>({free:0,last:null}))});
+  const st=S.map(newStat);const w0=P.warmup,w1=P.horizon;
+  const batches=[];const heap=[];
+  const less=(a,b)=>a[0]<b[0]||(a[0]===b[0]&&(a[1]<b[1]||(a[1]===b[1]&&a[2]<b[2])));
+  const push=x=>{heap.push(x);let i=heap.length-1;while(i>0){const p=(i-1)>>1;if(less(heap[i],heap[p])){[heap[i],heap[p]]=[heap[p],heap[i]];i=p}else break}};
+  const pop=()=>{const top=heap[0],l=heap.pop();if(heap.length){heap[0]=l;let i=0;for(;;){let a=2*i+1,b=a+1,m=i;if(a<heap.length&&less(heap[a],heap[m]))m=a;if(b<heap.length&&less(heap[b],heap[m]))m=b;if(m===i)break;[heap[i],heap[m]]=[heap[m],heap[i]];i=m}}return top};
+  releases(P).forEach(([t,p,due],id)=>{batches.push({id,p,r:t,d:null,due,t:[]});push([t,id,0])});
+  const credit=(kind,k,a,b)=>{a=Math.max(a,w0);b=Math.min(b,w1);if(b>a)st[k][kind]+=b-a},inWin=t=>t>=w0&&t<w1;
+  while(heap.length){const[at,i,k]=pop();const b=batches[i],s=S[k];let end,wait,ps,unit=null,seized=null,seg=[];
+    if(s.kind==="hold"){
+      if(rng.u()>=(s.p==null?1:s.p)){if(k+1<n)push([at,i,k+1]);else b.d=at;continue}
+      const start=nextOpen(at,s);wait=start-at;end=start+rng.gamma(s.hours,s.cv==null?0.1:s.cv);
+      if(rng.u()<(s.reject_p||0))b.rej=true;
+      b.t.push([k,at,start,end,end,null,start,[]]);if(at>=w0&&at<w1){st[k].wait+=wait;st[k].n++;credit("busy",k,start,end)}
+      if(b.rej||k+1>=n)b.d=end;else push([end,i,k+1]);continue}
+    if(s.kind==="wave"){end=nextWave(at,s.waves);wait=end-at;ps=at}
+    else if(s.kind==="wait"){end=at+rng.gamma(s.hours,s.cv==null?0.1:s.cv);wait=0;ps=at}
+    else{const us=units[keys[k]];for(let x=0;x<us.length;x++)if(unit===null||us[x].free<us[unit].free)unit=x;
+      const u=us[unit];seized=nextOpen(Math.max(at,u.free),s);wait=seized-at;
+      const v=serve(P,rng,s,u,b.p,seized,(kind,x,y)=>credit(kind,k,x,y),st[k],inWin);ps=v.start;end=u.free=v.end;seg=v.seg}
+    b.t.push([k,at,ps,end,end,unit,seized===null?ps:seized,seg]);if(at>=w0&&at<w1){st[k].wait+=wait;st[k].n++}
+    if(k+1<n)push([end,i,k+1]);else b.d=end}
+  return finish(P,st,batches)}
+// ---- when lots enter, and people (same rules and same names as in model.py) ----------
+const releaseCalendar=P=>({window:P.release.window||null,workdays:P.release.workdays==null?7:P.release.workdays,breaks:P.release.breaks||[]});
+function openUntil(t,s){if(!s.window&&s.workdays>=7&&!s.breaks.length)return Infinity;const day=Math.floor(t/24),h=t-day*24;return day*24+Math.min(s.window?s.window[1]:24,...s.breaks.filter(x=>x[0]>h).map(x=>x[0]))}
+// hours when lots enter from t on, one every release_every open hours: call the result for the next one
+function rhythm(P,t=0){const cal=P.release?releaseCalendar(P):null;let first=true;if(cal)t=nextOpen(t,cal);
+  return()=>{if(first){first=false;return t}if(!cal)return t+=P.release_every;let left=P.release_every;for(;;){const end=openUntil(t,cal);if(t+left<end)return t+=left;left-=end-t;t=nextOpen(end,cal)}}}
+function releases(P){if(P.arrivals)return P.arrivals.map((a,i)=>[a[0],a[1],a[2]==null?null:a[2],i]).sort((a,b)=>a[0]-b[0]||a[3]-b[3]);
+  const out=[],n=P.products.length,next=rhythm(P);for(let t=next();t<P.horizon;t=next())out.push([t,P.products[out.length%n],null]);return out}
+function releaseRate(P){if(P.arrivals){const ts=P.arrivals.map(a=>a[0]);return ts.length/Math.max(ts.reduce((a,b)=>Math.max(a,b))-ts.reduce((a,b)=>Math.min(a,b)),1)}
+  let share=1;if(P.release){const c=releaseCalendar(P),[a,b]=c.window||[0,24];share=Math.max(1e-9,b-a-c.breaks.reduce((n,[x,y])=>n+Math.max(0,Math.min(b,y)-Math.max(a,x)),0))/24*c.workdays/7}return share/P.release_every}
+const wday=d=>((d%7)+7)%7,crewDays=c=>c.workdays==null?7:c.workdays;
+function crewSize(c,t){const day=Math.floor(t/24),h=t-day*24,w=crewDays(c);return c.shifts.reduce((n,[a,b,k])=>n+(a<b?(a<=h&&h<b&&wday(day)<w?k:0):((h>=a&&wday(day)<w)||(h<b&&wday(day-1)<w)?k:0)),0)}
+function nextShift(c,t){const day=Math.floor(t/24);let m=Infinity;for(let d=day;d<day+3;d++)for(const [a,b] of c.shifts)for(const x of [d*24+a,d*24+b])if(x>t+1e-9&&x<m)m=x;return m}
+function crewHours(c,w0,w1){let out=0;for(let d=Math.floor(w0/24)-1;d<Math.floor(w1/24)+1;d++)if(wday(d)<crewDays(c))for(const [a,b,k] of c.shifts)out+=k*Math.max(0,Math.min(w1,d*24+b+(b<=a?24:0))-Math.max(w0,d*24+a));return out}
+const newStat=()=>({busy:0,setup:0,repair:0,pm:0,wait:0,n:0,blocked:0,maxq:0,low:0,reruns:0});
+function finish(P,stats,batches,crews={}){
+  const w0=P.warmup,w1=P.horizon,S=P.stages,st=stats,win=w1-w0,fin=batches.filter(b=>b.d!==null&&b.d>=w0&&b.d<=w1),done=fin.filter(b=>!b.rej),rejected=fin.length-done.length;
+  const util=S.map((s,k)=>{const cap=(s.servers||1)*win;return{process:st[k].busy/cap,setup:st[k].setup/cap,repair:st[k].repair/cap,pm:st[k].pm/cap,blocked:st[k].blocked/cap}});
+  const pools={};S.forEach((s,k)=>{if(s.pool){pools[s.pool]=pools[s.pool]||{n:s.servers,busy:0};pools[s.pool].busy+=st[k].busy+st[k].repair}});
+  for(const p in pools)pools[p]=pools[p].busy/(pools[p].n*win);
+  // busiest resource: process stages, each shared pool, move stages of their own (as Result.bottleneck in Python; first one on a tie)
+  const loads={};S.forEach((s,k)=>{if(s.kind!=="process"&&s.kind!=="move")return;const key=s.pool||s.name,u=util[k];loads[key]=(loads[key]||0)+u.process+u.setup+u.repair});for(const c in crews)loads[c]=crews[c].there?crews[c].used/crews[c].there:0;
+  const top=Math.max(0,...Object.values(loads)),bname=Object.keys(loads).find(x=>loads[x]>=top-1e-9)||"";
+  return{batches,stats:st,util,pools,crews,throughput:done.length/(win/168),leadDays:done.length?done.reduce((a,b)=>a+b.d-b.r,0)/done.length/24:0,bottleneck:bname,rejected,window:win}}
+
+// ---- event-driven engine with finite buffers and blocking-after-service (mirror of model.simulate_des) -----------
+function simulateDES(P){
+  const rng=makeRng(P.seed||1),S=P.stages,n=S.length,keys=S.map((s,k)=>s.pool||String(k)),w0=P.warmup,w1=P.horizon;
+  const units={};keys.forEach((key,k)=>{if((S[k].kind==="process"||S[k].kind==="move")&&!units[key])units[key]=Array.from({length:S[k].servers||1},()=>({state:"idle",last:null,free_at:0}))});
+  const st=S.map(newStat);
+  const batches=[],queue=S.map(()=>[]),blocked=S.map(()=>[]),cur={},heap=[];let sq=0;
+  const less=(a,b)=>a[0]<b[0]||(a[0]===b[0]&&a[1]<b[1]);
+  const push=(t,kind,...a)=>{heap.push([t,++sq,kind,a]);let i=heap.length-1;while(i>0){const q=(i-1)>>1;if(less(heap[i],heap[q])){[heap[i],heap[q]]=[heap[q],heap[i]];i=q}else break}};
+  const pop=()=>{const top=heap[0],l=heap.pop();if(heap.length){heap[0]=l;let i=0;for(;;){let a=2*i+1,b=a+1,m=i;if(a<heap.length&&less(heap[a],heap[m]))m=a;if(b<heap.length&&less(heap[b],heap[m]))m=b;if(m===i)break;[heap[i],heap[m]]=[heap[m],heap[i]];i=m}}return top};
+  const credit=(kind,k,a,b)=>{a=Math.max(a,w0);b=Math.min(b,w1);if(b>a)st[k][kind]+=b-a},inWin=t=>t>=w0&&t<w1;
+  const cv=s=>s.cv==null?0.1:s.cv;
+  releases(P).forEach(([t,p,due],id)=>{batches.push({id,p,r:t,d:null,due,t:[]});push(t,"release",id)});
+  // people: how many of each crew are busy, person-hours used in the window, and the next shift change already in the calendar
+  const crews=P.crews||{},atWork={},used={},called={};for(const c in crews){atWork[c]=0;used[c]=0}
+  const needs=c=>Object.keys(units).filter(key=>S.some((s,k)=>keys[k]===key&&s.crew===c));
+  function crewReady(s,now){if(!s.crew||crewSize(crews[s.crew],now)-atWork[s.crew]>=(s.crew_n==null?1:s.crew_n)-1e-9)return true;
+    if(!(called[s.crew]>now)){called[s.crew]=nextShift(crews[s.crew],now);push(called[s.crew],"crew",s.crew)}return false}
+  // people of crew c are free: they go to the lot that has waited longest, one at a time
+  function callCrew(c,now){for(;;){let best=null;for(const key of needs(c))if(units[key].some(u=>u.state==="idle"))for(let k=0;k<n;k++)if(keys[k]===key&&(S[k].kind==="process"||S[k].kind==="move")&&queue[k].length&&S[k].crew===c){
+        const w=queue[k][0][0];if((!best||w<best[0]||(w===best[0]&&k<best[1]))&&nextOpen(now,S[k])<=now&&crewReady(S[k],now))best=[w,k,key]}
+      if(!best||!startOne(best[2],now))return}}
+  const hasRoom=(k,now)=>{const s=S[k];if(s.buffer==null||(s.kind!=="process"&&s.kind!=="move"))return true;if(queue[k].length<s.buffer)return true;
+    return queue[k].length===0&&units[keys[k]].some(u=>u.state==="idle")&&nextOpen(now,s)<=now};
+  function enter(i,k,now){const b=batches[i],s=S[k],rec=[k,now,now,now,now,null,now,[]];b.t.push(rec);cur[i]=rec;
+    if(s.kind==="process"||s.kind==="move"){queue[k].push([now,i]);st[k].maxq=Math.max(st[k].maxq,queue[k].length);dispatch(keys[k],now);return}
+    if(s.kind==="hold"){if(rng.u()>=(s.p==null?1:s.p)){push(now,"leave",i,k,null);return}
+      const start=nextOpen(now,s),end=start+rng.gamma(s.hours,cv(s));if(rng.u()<(s.reject_p||0))b.rej=true;rec[2]=start;rec[3]=end;
+      if(now>=w0&&now<w1){st[k].wait+=start-now;st[k].n++;credit("busy",k,start,end)}push(end,"leave",i,k,null);return}
+    let end;if(s.kind==="wave")end=nextWave(now,s.waves);else end=now+rng.gamma(s.hours,cv(s));rec[3]=end;
+    if(now>=w0&&now<w1){if(s.kind==="wave")st[k].wait+=end-now;st[k].n++}push(end,"leave",i,k,null)}
+  // position in the queue of stage k that unit u takes next (queue rule of the plant)
+  function choose(k,u,now){const q=queue[k],rule=P.dispatch||"fifo",lot=j=>batches[q[j][1]];
+    if(rule==="same_product_first"){if(u.last===null||!(S[k].changeover>0)||(P.dispatch_max_wait_h!=null&&now-q[0][0]>P.dispatch_max_wait_h))return 0;
+      const j=q.findIndex(x=>batches[x[1]].p===u.last);return j<0?0:j}
+    if(rule==="fifo")return 0;
+    const left=p=>S.slice(k).reduce((a,s)=>a+(realProcess(s)?meanHours(P,s,p):0),0);
+    const key=rule==="edd"?j=>dueDate(P,lot(j)):rule==="spt"?j=>meanHours(P,S[k],lot(j).p):j=>(dueDate(P,lot(j))-now)/Math.max(left(lot(j).p),1e-9);
+    let best=0,kb=key(0);for(let j=1;j<q.length;j++){const x=key(j);if(x<kb||(x===kb&&q[j][0]<q[best][0])){best=j;kb=x}}return best}
+  // CONWIP: at most P.conwip lots inside; the rest wait outside for a card
+  let inside=0;const cards=[];
+  function admit(i,now){batches[i].e=now;if(hasRoom(0,now)&&!blocked[0].length)enter(i,0,now);else{cur[i]=[0,now,now,now,now,null,now,[]];blocked[0].push([now,i,null,-1])}}
+  function dispatch(key,now){while(startOne(key,now));}
+  // starts one lot on a free unit of this resource; false when there is no lot, no unit or nobody to do it
+  function startOne(key,now){const us=units[key],ks=[];for(let k=0;k<n;k++)if(keys[k]===key&&(S[k].kind==="process"||S[k].kind==="move"))ks.push(k);
+    {const idle=us.filter(u=>u.state==="idle");if(!idle.length)return false;let best=null,retry=null;
+      for(const k of ks){if(queue[k].length){const op=nextOpen(now,S[k]);if(op<=now){if(!crewReady(S[k],now))continue;const c=[queue[k][0][0],k];if(!best||c[0]<best[0]||(c[0]===best[0]&&c[1]<best[1]))best=c}else retry=retry===null?op:Math.min(retry,op)}}
+      if(!best){if(retry!==null)push(retry,"open",key);return false}
+      const k=best[1],s=S[k];let j=0;for(let x=1;x<idle.length;x++)if(idle[x].free_at<idle[j].free_at)j=x;
+      const u=idle[j],i=queue[k].splice(choose(k,u,now),1)[0][1],b=batches[i],rec=cur[i],wait=now-rec[1];
+      const v=serve(P,rng,s,u,b.p,now,(kind,x,y)=>credit(kind,k,x,y),st[k],inWin);
+      rec[2]=v.start;rec[3]=rec[4]=v.end;rec[5]=us.indexOf(u);rec[6]=now;rec[7]=v.seg;if(rec[1]>=w0&&rec[1]<w1){st[k].wait+=wait;st[k].n++}
+      u.state="busy";if(s.crew){const c=s.crew_n==null?1:s.crew_n;atWork[s.crew]+=c;for(const [,x,y] of v.seg)used[s.crew]+=c*Math.max(0,Math.min(y,w1)-Math.max(x,w0))}push(v.end,"done",i,k,u);releaseBlocked(k,now);return true}}
+  function releaseBlocked(k,now){while(blocked[k].length&&hasRoom(k,now)){const[since,i,u,frm]=blocked[k].shift();
+      if(u){credit("blocked",frm,since,now);u.state="idle";u.free_at=now}cur[i][4]=now;enter(i,k,now);if(u)dispatch(keys[frm],now)}}
+  function advance(i,k,u,now){const b=batches[i];
+    if(b.rej||k+1>=n){b.d=now;cur[i][4]=now;if(u){u.state="idle";u.free_at=now;dispatch(keys[k],now)}if(P.conwip!=null){inside--;if(cards.length){inside++;admit(cards.shift(),now)}}return}
+    if(hasRoom(k+1,now)&&!blocked[k+1].length){cur[i][4]=now;if(u){u.state="idle";u.free_at=now}enter(i,k+1,now);if(u)dispatch(keys[k],now)}
+    else{blocked[k+1].push([now,i,u,k]);if(u)u.state="blocked"}}
+  while(heap.length){const[now,,kind,a]=pop();
+    if(kind==="release"){const i=a[0];if(P.conwip!=null&&inside>=P.conwip)cards.push(i);else{inside++;admit(i,now)}}
+    else if(kind==="done"){const s=S[a[1]];if(s.crew)atWork[s.crew]-=s.crew_n==null?1:s.crew_n;advance(a[0],a[1],a[2],now);if(s.crew)callCrew(s.crew,now)}
+    else if(kind==="leave")advance(a[0],a[1],a[2],now);
+    else if(kind==="crew")callCrew(a[0],now);
+    else if(kind==="open")dispatch(a[0],now);
+    for(let k=0;k<n;k++)if(blocked[k].length)releaseBlocked(k,now)}
+  const people={};for(const c in crews)people[c]={used:used[c],there:crewHours(crews[c],w0,w1)};return finish(P,st,batches,people)}
+
+
+// ---- signal / transaction layer: derives PLC, WMS, ERP and QA events from the simulated trace -------------
+// Texts come from the stage "events" in the config. "SAP-style" events use only generic, publicly documented concepts
+// (sources in docs/DETAILS.md); document numbers are simulated sequence numbers, not real SAP documents.
+function lotLabel(id){return "LOT-"+String(id+1).padStart(4,"0")}
+function lotWeight(id){let x=(id+1)*2654435761>>>0;x^=x>>>13;x=Math.imul(x,1274126177)>>>0;return 900+(x%2000)/10}   // 900.0 to 1099.9 kg, simulated
+function buildEvents(P,R,t0,tEnd,rule){
+  const ev=[];
+  for(const b of R.batches){if(b.r<t0||b.d==null||b.r>=tEnd)continue;
+    for(const[k,a,s,e]of b.t){const st=P.stages[k];for(const x of(st.events||[])){
+      if(x.if==="rejected"&&!b.rej)continue;if(x.if==="ok"&&b.rej)continue;
+      const T=f=>f==="arrive"?a:f==="start"?s:f==="end"?e:s+(e-s)*f,N=x.n||1;
+      for(let i=1;i<=N;i++){const t=x.n?T(x.at+(x.to-x.at)*(i-1)/N):T(x.at);
+        ev.push({t:t-t0,seq:ev.length,lot:lotLabel(b.id),p:b.p,kind:x.kind,src:x.src,stage:st.name,text:x.text.replace("{i}",i).replace("{n}",N),w:lotWeight(b.id)})}}}}
+  let pk=null;if(rule){pk=pickEvents(P,R,t0,tEnd,rule);pk.events.forEach(e=>{e.seq=ev.length;ev.push(e)})}
+  ev.sort((u,v)=>u.t-v.t||u.seq-v.seq);let doc=4900000000;
+  ev.forEach(e=>{if(e.text===undefined)return;if(e.text.includes("{doc}"))e.doc=String(++doc);
+    e.detail=e.text.replace("{lot}",e.lot).replace("{p}","product "+e.p).replace("{w}",e.w.toFixed(1)).replace("{doc}",e.doc||"");delete e.text;delete e.seq});
+  ev.forEach(e=>delete e.seq);ev.pick=pk;return ev}
+function eventsCsv(ev,t0){const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+  return["hour_from_start,clock,lot,product,kind,source,stage,detail,doc_simulated"].concat(ev.map(e=>[e.t.toFixed(3),q(clockLabel(e.t+t0)),e.lot,e.p,e.kind,q(e.src),q(e.stage),q(e.detail),e.doc||""].join(","))).join("\n")}
+function clockLabel(t){const d=Math.floor(t/24),h=t-d*24,hh=Math.floor(h),mm=Math.floor((h-hh)*60);return["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][d%7]+" "+String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0")+" (day "+(d+1)+")"}
+
+// ---- raw-material stock rule (FEFO vs FIFO) and MQTT-style message view ---------------------------------------
+const BASE_MS=Date.UTC(2026,0,5);                       // fictitious calendar: day 0 = Monday 5 Jan 2026
+const isoAt=h=>new Date(BASE_MS+Math.round(h*3600000)).toISOString().slice(0,19);
+const dayAt=h=>isoAt(h).slice(0,10);
+function shelfDays(id,lo=60,hi=660){let x=(id+7)*2246822519>>>0;x^=x>>>15;x=Math.imul(x,3266489917)>>>0;return lo+(x%(hi-lo))}   // simulated; 60 to 659 days unless the plant says otherwise
+function matLot(id){return "MAT-"+String(id+1).padStart(4,"0")}
+function pickEvents(P,R,t0,tEnd,rule){
+  // which stock: plant key `fefo`, or the raw materials of the pharma example (released by QC sampling, picked by dispensing)
+  const F=P.fefo||{},iR=P.stages.findIndex(s=>F.release?s.name===F.release:/QC sampling/.test(s.name)),iD=P.stages.findIndex(s=>s.name===(F.pick||"Dispensing"));if(iR<0||iD<0)return{events:[],picks:0,diff:0};
+  const item=F.item||"raw-material lot",[lo,hi]=F.shelf_days||[60,660],stageName=P.stages[iD].name;
+  const L=[];for(const b of R.batches){if(b.r<t0||b.d==null||b.r>=tEnd)continue;const r=b.t.find(x=>x[0]===iR),d=b.t.find(x=>x[0]===iD);if(!r||!d)continue;L.push({id:b.id,b,rel:r[3],ds:d[2],exp:r[3]+shelfDays(b.id,lo,hi)*24})}
+  L.sort((a,b)=>a.ds-b.ds||a.id-b.id);const stock=[],added=new Set(),ev=[];let diff=0;
+  const byRel=[...L].sort((a,b)=>a.rel-b.rel||a.id-b.id);let ri=0;
+  for(const c of L){while(ri<byRel.length&&byRel[ri].rel<=c.ds)stock.push(byRel[ri++]);
+    if(!stock.length)continue;
+    const by=(f)=>stock.reduce((m,x)=>f(x)<f(m)||(f(x)===f(m)&&x.id<m.id)?x:m,stock[0]);
+    const fefo=by(x=>x.exp),fifo=by(x=>x.rel),pick=rule==="FIFO"?fifo:fefo;if(fefo.id!==fifo.id)diff++;
+    stock.splice(stock.indexOf(pick),1);
+    ev.push({t:c.ds-t0,lot:lotLabel(c.id),p:c.b.p,kind:"WMS",src:"WMS (simulated)",stage:stageName,w:lotWeight(c.id),
+      detail:rule+" pick for "+lotLabel(c.id)+": "+item+" "+matLot(pick.id)+" (expiry "+dayAt(pick.exp)+")"+(fefo.id!==fifo.id?(rule==="FEFO"?"; FIFO would have taken "+matLot(fifo.id)+" (expiry "+dayAt(fifo.exp)+")":"; FEFO would have taken "+matLot(fefo.id)+" (expiry "+dayAt(fefo.exp)+")"):""),
+      pickExp:pick.exp,pickId:pick.id,stockLeft:stock.length})}
+  return{events:ev,picks:ev.length,diff}}
+// ---- what to improve first: the plant with one thing better, for every candidate (same rules as plantsim/levers.py) ----------
+function nominalLoads(P){const out={},many=new Set(P.products).size>1,rate=releaseRate(P),people={};resolveMoves(P);
+  P.stages.forEach(s=>{const rack=s.kind==="wait"&&s.capacity!=null;if(s.kind!=="process"&&s.kind!=="move"&&!rack)return;
+    const w=s.window||[0,24],cap=(rack?s.capacity:s.servers||1)/rate*(w[1]-w[0])/24*(s.workdays==null?7:s.workdays)/7,o=out[s.pool||s.name]||(out[s.pool||s.name]={process:0,setup:0,repair:0,total:0});
+    const v={process:P.products.reduce((a,p)=>a+meanHours(P,s,p),0)/P.products.length/cap,setup:(many?s.changeover||0:0)/cap,repair:(s.breakdown_p||0)*(s.repair||0)/cap};
+    for(const k in v){o[k]+=v[k];o.total+=v[k]}
+    if(s.crew){const c=people[s.crew]||(people[s.crew]={process:0,setup:0,repair:0,total:0}),f=cap*rate/(crewHours(P.crews[s.crew],0,168)/168)*(s.crew_n==null?1:s.crew_n)/1;for(const k in v){c[k]+=v[k]*f;c.total+=v[k]*f}}});return Object.assign(out,people)}
+// 1, or how much of its people a stage takes for each unit of its own load, when that is more: benches to spare can still keep the people busy
+function peopleShare(P,s){if(!s.crew)return 1;const w=s.window||[0,24];return Math.max(1,(s.servers||1)*(w[1]-w[0])/24*(s.workdays==null?7:s.workdays)/7*(s.crew_n==null?1:s.crew_n)/(crewHours(P.crews[s.crew],0,168)/168))}
+function levers(P){const copy=()=>JSON.parse(JSON.stringify(P)),L=nominalLoads(copy()),out=[],S=P.stages;
+  const add=(kind,at,label,change)=>{const q=copy();change(q);out.push({kind,at,label,plant:q})},of=(q,name)=>q.stages.filter(s=>(s.pool||s.name)===name);
+  for(const name in P.crews||{})if(L[name]&&L[name].total>=0.5)add("add",name,`One more person in every shift: ${name}`,q=>q.crews[name].shifts.forEach(x=>{x[2]++}));
+  for(const name in L)if(L[name].total>=0.5&&!(P.crews||{})[name]){const s0=of(P,name)[0],n=(s0.capacity!=null?s0.capacity:s0.servers||1)+1;add("add",name,`One more: ${name} (${n-1} to ${n})`,q=>of(q,name).forEach(s=>{if(s.capacity!=null)s.capacity=n;else s.servers=n}))}
+  S.forEach((s,k)=>{const l=L[s.name],f=l?peopleShare(P,s):0;if(l&&l.setup*f>=0.05)add("setup",s.name,"Half the changeover time: "+s.name,q=>{q.stages[k].changeover/=2});if(l&&l.repair*f>=0.02)add("repair",s.name,"Half the breakdowns: "+s.name,q=>{q.stages[k].breakdown_p/=2})});
+  const shut=S.filter(s=>s.window||(s.workdays!=null&&s.workdays<7)).map(s=>s.name);
+  if(shut.length)add("hours24","","Open day and night: "+shut.join(", "),q=>q.stages.forEach(s=>{if(shut.includes(s.name)){delete s.window;s.workdays=7}}));
+  if((P.dispatch||"fifo")==="fifo"&&new Set(P.products).size>1&&S.some(s=>s.changeover>0))add("rule","","Queues: same product first",q=>{q.dispatch="same_product_first"});
+  if(S.some(s=>s.buffer!=null))add("buffer","","One more place in every limited buffer",q=>q.stages.forEach(s=>{if(s.buffer!=null)s.buffer++}));
+  S.forEach((s,k)=>{if((s.kind==="wait"&&s.capacity==null||s.kind==="hold")&&s.hours*(s.kind==="hold"?(s.p==null?1:s.p):1)>=8)add("wait",s.name,"Half the time: "+s.name,q=>{q.stages[k].hours/=2})});
+  return out}
+// ---- where the hours of a finished lot go; the parts add up to its lead time (same split as plantsim/report.py) ----------
+function leadSplit(P,R){const out={n:0,total:0,parts:{work:0,queue:0,wait:0,move:0,block:0},stages:{}};
+  const add=(k,part,h)=>{out.parts[part]+=h;const key=k+"|"+part;out.stages[key]=(out.stages[key]||0)+h};
+  for(const b of R.batches){if(b.d==null||b.d<P.warmup||!b.t.length)continue;out.n++;out.total+=b.t[b.t.length-1][4]-b.t[0][1];
+    for(const [k,arrive,start,end,leave,,,seg] of b.t){const s=P.stages[k],rack=s.capacity!=null,off=s.crew?Math.max(0,end-start-seg.reduce((a,[,x,y])=>a+(x>=start?y-x:0),0)):0;      // nobody on shift: it counts as waiting for the opening
+      if(s.kind==="process"||rack){add(k,rack?"wait":"work",end-start-off);add(k,"queue",start-arrive+off)}else add(k,s.kind==="move"||s.kind==="wave"?"move":"wait",end-arrive);
+      add(k,"block",leave-end)}}
+  return out}
+// ---- OEE of each machine in the window (same definitions as plantsim/oee.py): hours by state, lots and rejects ----------
+function oee(P,R){const lo=P.horizon-R.window,out={};P.stages.forEach((s,k)=>{if(s.kind==="process"&&s.capacity==null){const x=R.stats[k];out[k]={planned:(s.servers||1)*R.window,busy:x.busy,setup:x.setup,repair:x.repair,pm:x.pm,n:0,rejected:0}}});
+  for(const b of R.batches){let last=null;for(const [k,,,end] of b.t)if(out[k]){last=k;if(end>=lo&&end<=P.horizon)out[k].n++}if(b.rej&&last!=null&&b.d!=null&&b.d>=lo&&b.d<=P.horizon)out[last].rejected++}
+  for(const k in out){const o=out[k],load=o.busy+o.setup+o.repair;o.loading=load/o.planned;o.A=load?o.busy/load:0;o.P=o.busy?P.stages[k].hours*o.n/o.busy:0;o.Q=o.n?1-o.rejected/o.n:0;o.OEE=o.A*o.P*o.Q}return out}
+// ---- energy: kW of each state x its hours (same definitions as plantsim/energy.py). cfg is the key `energy` of the plant ----------
+function energy(P,R,cfg){cfg=cfg||{};const rows=[];let total=0;
+  P.stages.forEach((s,k)=>{const machine=s.kind==="process"&&s.capacity==null,x=R.stats[k],kw={...(machine?cfg.default:null),...((cfg.stages||{})[s.name])},cap=(s.servers||(machine?1:0))*R.window;if(!Object.keys(kw).length||!(cap>0))return;
+    const h={process:x.busy,setup:x.setup,repair:x.repair};h.idle=Math.max(0,cap-h.process-h.setup-h.repair);const kwh={};let t=0;for(const n in h)t+=kwh[n]=(kw[n]||0)*h[n];total+=t;rows.push({k,hours:h,kwh,total:t})});
+  const lots=R.batches.filter(b=>b.d!=null&&!b.rej&&b.d>=P.horizon-R.window&&b.d<=P.horizon).length;return{rows,total,lots,perLot:lots?total/lots:null}}
+// ---- lots in the plant at n moments, every `step` hours from `from` ----------
+function wipSeries(R,{from,step,n}){const d=new Array(n+1).fill(0),at=t=>Math.min(n,Math.max(0,Math.ceil((t-from)/step)));
+  for(const b of R.batches){d[at(b.r)]++;if(b.d!=null)d[at(b.d)]--}let w=0;return d.slice(0,n).map(x=>w+=x)}
+const extraOf=(P,R,want)=>want==="split"?leadSplit(P,R):want==="oee"?oee(P,R):want&&want.done!=null?R.batches.slice(want.done).map(b=>[b.d,b.rej?1:0]):want?wipSeries(R,want):null;      // what a background simulation returns besides its averages
+function slug(x){return x.toLowerCase().replace(/\(.*?\)/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")}
+function mqtt(e,t0){return{topic:"fictitious-plant/"+slug(e.stage)+"/"+slug(e.src),payload:{ts:isoAt(e.t+t0),lot:e.lot,product:e.p,kind:e.kind,msg:e.detail,...(e.doc?{doc:e.doc}:{})}}}
+function mqttLines(ev,t0){return ev.map(e=>{const m=mqtt(e,t0);return JSON.stringify({topic:m.topic,payload:m.payload})}).join("\n")}
+
+
+const BASE={"products": ["A", "B", "C"], "release_every": 20, "horizon": 2016, "warmup": 336, "seed": 3, "dispatch": "fifo", "dispatch_max_wait_h": null, "conwip": null, "due_h": null, "hours_factor": null, "about": null, "fefo": null, "release": null, "arrivals": null, "crews": null, "m_per_px": 0.0, "speed_kmh": 6.0, "handling_min": 6.0, "layout": [{"id": "Receipt + quarantine", "name": "Receipt + quarantine", "x": 20, "y": 20, "w": 172, "h": 92}, {"id": "QC sampling + release", "name": "QC sampling + release", "x": 212, "y": 20, "w": 172, "h": 92}, {"id": "Dispensing", "name": "Dispensing", "x": 404, "y": 20, "w": 172, "h": 92}, {"id": "Granulation + drying", "name": "Granulation + drying", "x": 596, "y": 20, "w": 172, "h": 92}, {"id": "Compression", "name": "Compression", "x": 788, "y": 20, "w": 172, "h": 92}, {"id": "Coating", "name": "Coating", "x": 788, "y": 180, "w": 172, "h": 92}, {"id": "Packaging", "name": "Packaging", "x": 596, "y": 180, "w": 172, "h": 92}, {"id": "QC lab release", "name": "QC lab release", "x": 404, "y": 180, "w": 172, "h": 92}, {"id": "QA record review", "name": "QA record review", "x": 212, "y": 180, "w": 172, "h": 92}, {"id": "Dispatch", "name": "Dispatch", "x": 20, "y": 180, "w": 172, "h": 92}], "stages": [{"name": "Receipt + quarantine", "kind": "wait", "servers": 1, "hours": 16, "cv": 0.3, "changeover": 0.0, "breakdown_p": 0.0, "repair": 0.0, "pm_hours": 0.0, "wear_per_100h": 0.0, "workdays": 7, "retest_p": 0.0, "yield_mean": 0.0, "yield_cv": 0.02, "yield_min": 0.0, "p": 1.0, "reject_p": 0.0, "shortage_p": 0.0, "shortage_hours": 0.0, "crew_n": 1.0, "loc": "Receipt + quarantine"}, {"name": "QC sampling + release", "kind": "process", "servers": 2, "hours": 6, "cv": 0.3, "changeover": 0.0, "breakdown_p": 0.0, "repair": 0.0, "pm_hours": 0.0, "wear_per_100h": 0.0, "window": [8, 16], "workdays": 5, "retest_p": 0.0, "yield_mean": 0.0, "yield_cv": 0.02, "yield_min": 0.0, "p": 1.0, "reject_p": 0.0, "shortage_p": 0.0, "shortage_hours": 0.0, "crew_n": 1.0, "loc": "QC sampling + release"}, {"name": "Dispensing", "kind": "process", "servers": 1, "hours": 6, "cv": 0.15, "changeover": 3, "breakdown_p": 0.0, "repair": 0.0, "pm_hours": 0.0, "wear_per_100h": 0.0, "workdays": 7, "retest_p": 0.0, "yield_mean": 0.0, "yield_cv": 0.02, "yield_min": 0.0, "p": 1.0, "reject_p": 0.0, "shortage_p": 0.0, "shortage_hours": 0.0, "crew_n": 1.0, "loc": "Dispensing"}, {"name": "Granulation + drying", "kind": "process", "servers": 1, "hours": 9, "cv": 0.15, "changeover": 6, "breakdown_p": 0.08, "repair": 6, "pm_hours": 0.0, "wear_per_100h": 0.0, "workdays": 7, "retest_p": 0.0, "yield_mean": 0.0, "yield_cv": 0.02, "yield_min": 0.0, "p": 1.0, "reject_p": 0.0, "shortage_p": 0.0, "shortage_hours": 0.0, "crew_n": 1.0, "loc": "Granulation + drying"}, {"name": "Compression", "kind": "process", "servers": 2, "hours": 10, "cv": 0.2, "changeover": 8, "breakdown_p": 0.1, "repair": 5, "pm_hours": 0.0, "wear_per_100h": 0.0, "workdays": 7, "retest_p": 0.0, "yield_mean": 0.0, "yield_cv": 0.02, "yield_min": 0.0, "p": 1.0, "reject_p": 0.0, "shortage_p": 0.0, "shortage_hours": 0.0, "crew_n": 1.0, "loc": "Compression"}, {"name": "Coating", "kind": "process", "servers": 1, "hours": 11, "cv": 0.15, "changeover": 6, "breakdown_p": 0.06, "repair": 4, "pm_hours": 0.0, "wear_per_100h": 0.0, "workdays": 7, "retest_p": 0.0, "yield_mean": 0.0, "yield_cv": 0.02, "yield_min": 0.0, "p": 1.0, "reject_p": 0.0, "shortage_p": 0.0, "shortage_hours": 0.0, "crew_n": 1.0, "loc": "Coating"}, {"name": "Packaging", "kind": "process", "servers": 2, "hours": 9, "cv": 0.2, "changeover": 5, "breakdown_p": 0.1, "repair": 3, "pm_hours": 0.0, "wear_per_100h": 0.0, "workdays": 7, "retest_p": 0.0, "yield_mean": 0.0, "yield_cv": 0.02, "yield_min": 0.0, "p": 1.0, "reject_p": 0.0, "shortage_p": 0.0, "shortage_hours": 0.0, "crew_n": 1.0, "loc": "Packaging"}, {"name": "QC lab release", "kind": "process", "servers": 3, "hours": 14, "cv": 0.3, "changeover": 0.0, "breakdown_p": 0.0, "repair": 0.0, "pm_hours": 0.0, "wear_per_100h": 0.0, "window": [8, 17], "workdays": 5, "retest_p": 0.04, "yield_mean": 0.0, "yield_cv": 0.02, "yield_min": 0.0, "p": 1.0, "reject_p": 0.0, "shortage_p": 0.0, "shortage_hours": 0.0, "crew_n": 1.0, "loc": "QC lab release"}, {"name": "QA record review", "kind": "process", "servers": 1, "hours": 3, "cv": 0.3, "changeover": 0.0, "breakdown_p": 0.0, "repair": 0.0, "pm_hours": 0.0, "wear_per_100h": 0.0, "window": [9, 16], "workdays": 5, "retest_p": 0.0, "yield_mean": 0.0, "yield_cv": 0.02, "yield_min": 0.0, "p": 1.0, "reject_p": 0.0, "shortage_p": 0.0, "shortage_hours": 0.0, "crew_n": 1.0, "loc": "QA record review"}, {"name": "Dispatch", "kind": "wave", "servers": 1, "hours": 0.0, "cv": 0.1, "changeover": 0.0, "breakdown_p": 0.0, "repair": 0.0, "pm_hours": 0.0, "wear_per_100h": 0.0, "workdays": 7, "retest_p": 0.0, "yield_mean": 0.0, "yield_cv": 0.02, "yield_min": 0.0, "waves": [10, 15], "p": 1.0, "reject_p": 0.0, "shortage_p": 0.0, "shortage_hours": 0.0, "crew_n": 1.0, "loc": "Dispatch"}]};
+const NS="http://www.w3.org/2000/svg",COL={"A": "#005b96", "B": "#7a3fb0", "C": "#d1495b"};
+function el(p,n,a,t){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t)e.textContent=t;p.appendChild(e);return e}
+const v=document.getElementById("v"),L=BASE.layout,li={};L.forEach((l,i)=>li[l.id]=i);
+let P,R,dots=[],T=0,play=true,t0=0,tmax=1,stLoc,mvFrom,mvTo;
+const ctr=l=>({x:l.x+l.w/2,y:l.y+l.h/2});
+// static map
+const seen={};BASE.stages.forEach((s,k)=>{if(s.kind==="move"){const a=li[BASE.stages[k-1].loc],b=li[BASE.stages[k+1].loc],key=a+"-"+b;if(!seen[key]&&a!==b){seen[key]=1;const p=ctr(L[a]),q=ctr(L[b]);el(v,"line",{x1:p.x,y1:p.y,x2:q.x,y2:q.y,stroke:"#b8c2cf","stroke-width":4,"stroke-dasharray":"7 6"})}}});
+const boxes=L.map(l=>{const r=el(v,"rect",{x:l.x,y:l.y,width:l.w,height:l.h,rx:8,fill:"#f7f9fb",stroke:"#8a94a6","stroke-width":2});
+ el(v,"text",{x:l.x+8,y:l.y+16,"font-size":11,"font-weight":600},l.name);const q=el(v,"text",{x:l.x+8,y:l.y+l.h-7,"font-size":10.5,fill:"#4a5668"},"");return{r,q}});
+const layer=el(v,"g",{});const fkLayer=el(v,"g",{});
+// parameters
+const H=Object.fromEntries(location.hash.slice(1).split("&").filter(Boolean).map(x=>x.split("=")));
+const G={release_every:BASE.release_every,seed:BASE.seed,speed:+H.sp||BASE.speed_kmh||6,handling:H.h!=null?+H.h:(BASE.handling_min==null?6:BASE.handling_min),rule:H.rule==='FIFO'?'FIFO':'FEFO',brk_mult:1,changeover_mult:1,retest_p:null,labs247:false,buf:H.buf!=="0",bufadd:+H.ba||0,queue:BASE.dispatch||"fifo",conwip:H.cw!=null?+H.cw:BASE.conwip||0};
+if(["fifo","same_product_first","edd","spt","cr"].includes(H.q))G.queue=H.q;
+const panel=document.getElementById("panel");
+function num(label,get,set,step,min,max){const lb=document.createElement("label");lb.textContent=label;const i=document.createElement("input");i.type="number";i.value=get();i.step=step;i.min=min;i.max=max;i.oninput=()=>{const x=parseFloat(i.value);if(!isNaN(x)){set(x);schedule()}};lb.appendChild(i);panel.appendChild(lb)}
+function h3(t){const h=document.createElement("h3");h.textContent=t;panel.appendChild(h)}
+h3("Demand");num("Release a lot every (h)",()=>G.release_every,x=>G.release_every=Math.max(1,x),1,1,200);num("Random seed",()=>G.seed,x=>G.seed=x,1,1,9999);
+h3("Resources (servers)");const SV={};BASE.stages.forEach(s=>{if(s.kind==="process"||(s.pool&&!SV[s.pool])){const key=s.pool||s.name;SV[key]=(s.pool&&+H.fk)||s.servers||1;num(s.pool?s.pool+" (vehicles)":s.name,()=>SV[key],x=>SV[key]=Math.max(1,Math.round(x)),1,1,12)}});
+h3("Multipliers");if(BASE.m_per_px>0)num("Vehicle speed (km/h)",()=>G.speed,x=>G.speed=Math.max(0.2,x),1,0.2,25);if(BASE.m_per_px>0)num("Handling per leg (min)",()=>G.handling,x=>G.handling=Math.max(0,x),1,0,120);num("Breakdown chance x",()=>G.brk_mult,x=>G.brk_mult=Math.max(0,x),0.5,0,10);num("Changeover time x",()=>G.changeover_mult,x=>G.changeover_mult=Math.max(0,x),0.5,0,5);
+const rl=document.createElement("label");rl.textContent="Stock pick rule";const rsel=document.createElement("select");["FEFO","FIFO"].forEach(x=>{const o=document.createElement("option");o.textContent=x;rsel.appendChild(o)});rsel.value=G.rule;rsel.onchange=()=>{G.rule=rsel.value;schedule()};rl.appendChild(rsel);panel.appendChild(rl);
+const lb=document.createElement("label");lb.textContent="Open day and night (stages with a calendar)";const cb=document.createElement("input");cb.type="checkbox";cb.onchange=()=>{G.labs247=cb.checked;schedule()};lb.appendChild(cb);if(BASE.stages.some(s=>s.window||s.workdays<7))panel.appendChild(lb);
+{const l2=document.createElement("label");l2.textContent="Finite buffers (blocking)";const c2=document.createElement("input");c2.type="checkbox";c2.checked=G.buf;c2.onchange=()=>{G.buf=c2.checked;schedule()};l2.appendChild(c2);panel.appendChild(l2)}
+{const l3=document.createElement("label");l3.textContent="Queue rule";const q3=document.createElement("select");
+ [["fifo","First come, first served"],["same_product_first","Same product first"]].concat(BASE.hours_factor?[["spt","Shortest time first"]]:[],BASE.due_h!=null?[["edd","Earliest due date"],["cr","Critical ratio"]]:[]).forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;q3.appendChild(o)});
+ if(![...q3.options].some(o=>o.value===G.queue))G.queue="fifo";q3.value=G.queue;q3.onchange=()=>{G.queue=q3.value;schedule()};l3.appendChild(q3);panel.appendChild(l3)}
+num("Max lots in the plant (0 = no limit)",()=>G.conwip,x=>G.conwip=Math.max(0,Math.round(x)),1,0,99);
+num("Buffer size change (lots, + or -)",()=>G.bufadd,x=>G.bufadd=Math.round(x),1,-5,20);
+const rs=document.createElement("button");rs.className="sec";rs.textContent="Reset";rs.onclick=()=>location.reload();panel.appendChild(rs);
+function params(){const q=JSON.parse(JSON.stringify(BASE));q.release_every=G.release_every;q.seed=G.seed;
+ q.speed_kmh=G.speed;q.handling_min=G.handling;q.dispatch=G.queue;q.conwip=G.conwip>0?G.conwip:null;
+ q.stages.forEach(s=>{if(s.kind==="process")s.servers=SV[s.name];
+  if(s.pool)s.servers=SV[s.pool];if(s.breakdown_p)s.breakdown_p=Math.min(1,s.breakdown_p*G.brk_mult);if(s.changeover)s.changeover*=G.changeover_mult;
+  if(!G.buf)delete s.buffer;else if(s.buffer!=null)s.buffer=Math.max(0,s.buffer+G.bufadd);
+  if(G.labs247){delete s.window;s.workdays=7}});return q}
+let tm=0;function schedule(){clearTimeout(tm);tm=setTimeout(run,150)}
+function run(){P=params();R=simulate(P);t0=P.warmup;tmax=P.horizon-t0;
+ stLoc=P.stages.map(s=>s.kind==="move"?null:li[s.loc]);mvFrom=P.stages.map((s,k)=>s.kind==="move"?stLoc[k-1]:null);mvTo=P.stages.map((s,k)=>s.kind==="move"?stLoc[k+1]:null);
+ layer.textContent="";fkLayer.textContent="";dots=[];R.vis=R.batches.filter(b=>b.r>=t0&&b.d!=null&&b.r<P.horizon);
+ R.vis.forEach(b=>dots.push(el(layer,"circle",{r:6,fill:COL[b.p]||"#555",stroke:"#fff","stroke-width":1.5,visibility:"hidden"})));
+ R.fk=[];for(const name in R.pools){const n=SV[name];R.fk.push({name,els:[...Array(n)].map(()=>el(fkLayer,"rect",{width:14,height:9,rx:2,fill:"#070f26",visibility:"hidden"}))})}
+ const sl=document.getElementById("sl");sl.max=Math.round(tmax);if(T>tmax)T=0;
+ document.getElementById("k_tp").textContent=R.throughput.toFixed(1)+" batches/week";document.getElementById("k_lt").textContent=R.leadDays.toFixed(1)+" days";
+ document.getElementById("k_bn").textContent=R.bottleneck;document.getElementById("k_rej").textContent=R.rejected;document.getElementById("k_blk").textContent=(function(){let a=0,m=0;R.stats.forEach((x,k)=>{a+=x.blocked||0;if(P.stages[k].kind==="move")m+=x.blocked||0});return a.toFixed(0)+" h ("+m.toFixed(0)+" h vehicles)"})();document.getElementById("k_fk").textContent=Object.values(R.pools).map(x=>(100*x).toFixed(0)+"%").join(", ")||"-";
+ drawUtil();drawChart();buildLog();draw()}
+function state(b,T){const t=T+t0;if(t<b.r)return null;for(const[k,a,s,e,lv]of b.t){if(t<a)return null;if(t<s)return[k,"wait"];if(t<e)return[k,"proc",(t-s)/Math.max(e-s,1e-9)];if(lv!=null&&t<lv)return[k,"block"]}return null}
+function draw(){const cnt=L.map(_=>({w:0,p:0,mv:0,b:0})),lim=L.map(_=>null);P.stages.forEach((s,k)=>{if(s.buffer!=null&&s.kind==="process")lim[stLoc[k]]=s.buffer});let fin=0,wip=0;const fu={};for(const n in R.pools)fu[n]=0;const vehicle=s=>s.pool?R.fk.find(z=>z.name===s.pool).els[fu[s.pool]++]:null;   // pipes and conveyors carry lots without a vehicle
+
+ R.vis.forEach((b,i)=>{const d=dots[i];const lastE=b.t[b.t.length-1][3];if(T+t0>=lastE){d.setAttribute("visibility","hidden");fin++;return}
+  const st=state(b,T);if(!st){d.setAttribute("visibility","hidden");return}wip++;const[k,ph,f]=st,s=P.stages[k];let x,y;
+  if(s.kind==="move"&&ph==="proc"){const p=ctr(L[mvFrom[k]]),q=ctr(L[mvTo[k]]);x=p.x+(q.x-p.x)*f;y=p.y+(q.y-p.y)*f;const e=vehicle(s);if(e){e.setAttribute("x",x-7);e.setAttribute("y",y+7);e.setAttribute("visibility","visible")}cnt[mvFrom[k]].mv++}
+  else if(s.kind==="move"&&ph==="block"){const l=L[mvTo[k]],c=cnt[mvTo[k]],slot=c.b++,cols=Math.max(1,Math.floor((l.w-16)/17));x=l.x+14+(slot%cols)*17;y=l.y+l.h-24-Math.floor(slot/cols)*15;const e=vehicle(s);if(e){e.setAttribute("x",x-7);e.setAttribute("y",y+7);e.setAttribute("visibility","visible")}}
+  else{const i2=s.kind==="move"?mvFrom[k]:stLoc[k],l=L[i2],c=cnt[i2],slot=ph==="wait"||ph==="block"?(ph==="wait"?c.w++:c.w+c.b++):c.p++,cols=Math.max(1,Math.floor((l.w-16)/17)),col=slot%cols,row=Math.floor(slot/cols);x=l.x+14+col*17;y=ph==="proc"?l.y+34+row*15:l.y+l.h-24-row*15}
+  d.setAttribute("cx",x);d.setAttribute("cy",y);d.setAttribute("visibility","visible");d.setAttribute("stroke",b.rej&&s.kind==="hold"?"#b3261e":ph==="block"?"#b3261e":ph==="wait"?"#c98a00":"#00857c");d.setAttribute("stroke-width",3)});
+ R.fk.forEach(p=>p.els.forEach((e,j)=>{if(j>=fu[p.name])e.setAttribute("visibility","hidden")}));
+ L.forEach((l,i)=>{boxes[i].q.textContent="waiting "+cnt[i].w+(lim[i]!=null?"/"+lim[i]:"")+" | working "+cnt[i].p+(cnt[i].b?" | blocked "+cnt[i].b:"")+(cnt[i].mv?" | leaving "+cnt[i].mv:"");boxes[i].r.setAttribute("fill",cnt[i].b?"#fbe0dd":cnt[i].w>=3?"#fff0cf":"#f7f9fb")});
+ const t=T+t0,day=Math.floor(t/24),h=Math.floor(t%24);document.getElementById("clock").textContent=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][day%7]+" "+String(h).padStart(2,"0")+":00 (day "+(day+1)+")";
+ document.getElementById("fin").textContent=fin;document.getElementById("wip").textContent=wip;document.getElementById("sl").value=T;
+ if(cur)cur.setAttribute("x1",cx(T)),cur.setAttribute("x2",cx(T));if(ecCur){ecCur.setAttribute("x1",cx(T));ecCur.setAttribute("x2",cx(T))}if(typeof logDraw==="function")logDraw()}
+// live chart: batches in plant + cumulative finished
+let cur=null;const CW=1060,CL=50,CR=20,CT=14,CB=34,CH=210;const cx=T=>CL+(CW-CL-CR)*Math.min(T/tmax,1);
+function drawChart(){const c=document.getElementById("c");c.textContent="";const N=Math.ceil(tmax/6),wip=[],cum=[];
+ for(let i=0;i<=N;i++){const t=t0+i*6;let w=0,f=0;R.vis.forEach(b=>{if(b.r<=t&&t<b.d)w++;if(b.d<=t)f++});wip.push(w);cum.push(f)}
+ const mw=Math.max(5,...wip)*1.1,mc=Math.max(5,...cum)*1.05,X=i=>CL+(CW-CL-CR)*i/N,Yw=y=>CT+(CH-CT-CB)*(1-y/mw),Yc=y=>CT+(CH-CT-CB)*(1-y/mc);
+ for(let g=0;g<=4;g++){const y=CT+(CH-CT-CB)*g/4;el(c,"line",{x1:CL,x2:CW-CR,y1:y,y2:y,stroke:"#e3e8ee"});el(c,"text",{x:CL-6,y:y+4,"font-size":10,"text-anchor":"end",fill:"#c98a00"},(mw*(1-g/4)).toFixed(0));el(c,"text",{x:CW-CR+4,y:y+4,"font-size":10,fill:"#00857c"},(mc*(1-g/4)).toFixed(0))}
+ el(c,"polyline",{fill:"none",stroke:"#c98a00","stroke-width":2.2,points:wip.map((y,i)=>X(i)+","+Yw(y)).join(" ")});
+ el(c,"polyline",{fill:"none",stroke:"#00857c","stroke-width":2.2,points:cum.map((y,i)=>X(i)+","+Yc(y)).join(" ")});
+ for(let d=0;d*24<=tmax;d+=Math.ceil(tmax/24/8))el(c,"text",{x:cx(d*24),y:CH-18,"font-size":10,"text-anchor":"middle"},"day "+(Math.floor(t0/24)+d+1));
+ el(c,"text",{x:CL,y:CH-4,"font-size":10.5,fill:"#c98a00"},"Lots in the plant (left axis)");el(c,"text",{x:CL+220,y:CH-4,"font-size":10.5,fill:"#00857c"},"Cumulative finished (right axis)");
+ cur=el(c,"line",{x1:0,x2:0,y1:CT,y2:CH-CB,stroke:"#070f26","stroke-width":1.5})}
+function drawUtil(){const u=document.getElementById("u");u.textContent="";const rows=[],done={};
+ P.stages.forEach((s,k)=>{if(s.pool){if(!done[s.pool]){done[s.pool]=1;rows.push({n:s.pool+" (pool of "+s.servers+")",process:R.pools[s.pool],setup:0,repair:0,pm:0})}}else if(s.kind==="process")rows.push({n:s.name,...R.util[k]})});
+ rows.forEach((x,i)=>{const y=8+i*28;el(u,"text",{x:230,y:y+15,"font-size":12,"text-anchor":"end"},x.n);let c=240;
+  [["process","#00857c"],["setup","#c98a00"],["repair","#b3261e"],["pm","#005b96"]].forEach(([k,col])=>{const w=780*Math.min(x[k],1);if(w>0){const r=el(u,"rect",{x:c,y:y,width:w,height:20,fill:col});el(r,"title",{},x.n+" "+k+": "+(100*x[k]).toFixed(1)+"%");c+=w}});
+  el(u,"text",{x:c+6,y:y+15,"font-size":11},(100*(x.process+x.setup+x.repair+x.pm)).toFixed(0)+"%")});
+ el(u,"text",{x:240,y:8+rows.length*28+14,"font-size":11,fill:"#4a5668"},"green = processing/moving, amber = changeover/cleaning, red = repair, blue = preventive maintenance. Over 100% means the stage cannot keep up.")}
+
+// ---- event log, filters, export
+const KC={PLC:"#00857c",WMS:"#005b96",ERP:"#7a3fb0",QA:"#c98a00"};let EV=[],FEV=[],lotSel="",kinds={PLC:true,WMS:true,ERP:true,QA:true};
+const bar=document.getElementById("evbar");
+Object.keys(KC).forEach(k=>{const l=document.createElement("label");l.innerHTML='<span class="chip" style="background:'+KC[k]+'">'+k+'</span> ';const c=document.createElement("input");c.type="checkbox";c.checked=true;c.onchange=()=>{kinds[k]=c.checked;refilter()};l.appendChild(c);bar.appendChild(l)});
+const lsel=document.createElement("select");lsel.onchange=()=>{lotSel=lsel.value;refilter()};bar.appendChild(lsel);
+function dl(name,mime,text){const a=document.createElement("a");a.href="data:"+mime+";charset=utf-8,"+encodeURIComponent(text);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+[["Export CSV",()=>dl("plant_events.csv","text/csv",eventsCsv(EV,t0))],["Export JSON",()=>dl("plant_events.json","application/json",JSON.stringify(EV.map(e=>({...e,clock:clockLabel(e.t+t0)})),null,1))]].forEach(([n,f])=>{const b=document.createElement("button");b.className="sec";b.textContent=n;b.onclick=f;bar.appendChild(b)});
+const vsel=document.createElement("select");["Table view","MQTT-style messages"].forEach(x=>{const o=document.createElement("option");o.textContent=x;vsel.appendChild(o)});vsel.onchange=()=>{mq=vsel.selectedIndex===1;logDraw()};bar.insertBefore(vsel,bar.children[5]);let mq=false;if(H.v==="mqtt"){vsel.selectedIndex=1;mq=true}
+{const b=document.createElement("button");b.className="sec";b.textContent="Export MQTT lines";b.onclick=()=>dl("plant_messages.jsonl","application/x-ndjson",mqttLines(EV,t0));bar.appendChild(b)}
+const cntEl=document.createElement("span");bar.appendChild(cntEl);
+function buildLog(){EV=buildEvents(P,R,t0,P.horizon,G.rule);const pk=EV.pick;document.getElementById("k_fefo").textContent=pk?pk.diff+" of "+pk.picks:"-";const lots=[...new Set(EV.map(e=>e.lot))];lsel.textContent="";const o0=document.createElement("option");o0.value="";o0.textContent="All lots";lsel.appendChild(o0);lots.forEach(l=>{const o=document.createElement("option");o.value=l;o.textContent=l;lsel.appendChild(o)});lsel.value=lots.includes(lotSel)?lotSel:"";lotSel=lsel.value;refilter();drawEC()}
+function refilter(){FEV=EV.filter(e=>kinds[e.kind]&&(!lotSel||e.lot===lotSel));logDraw()}
+function logDraw(){let lo=0,hi=FEV.length;while(lo<hi){const m=(lo+hi)>>1;if(FEV[m].t<=T)lo=m+1;else hi=m}
+ const tb=document.querySelector("#log tbody");tb.textContent="";document.querySelector("#log thead tr").innerHTML=mq?"<th>Time</th><th>Kind</th><th>Topic</th><th>Payload (JSON)</th>":"<th>Time</th><th>Kind</th><th>Source</th><th>Lot</th><th>Event</th>";cntEl.textContent=" "+lo+" of "+FEV.length+" events so far";
+ for(let i=lo-1;i>=Math.max(0,lo-14);i--){const e=FEV[i],tr=document.createElement("tr");
+  (mq?(m=>[clockLabel(e.t+t0).replace(/ \(day.*/,""),null,m.topic,JSON.stringify(m.payload)])(mqtt(e,t0)):[clockLabel(e.t+t0).replace(/ \(day.*/,""),null,e.src,e.lot,e.detail]).forEach((x,j)=>{const td=document.createElement("td");if(j===1){const c=document.createElement("span");c.className="chip";c.style.background=KC[e.kind];c.textContent=e.kind;td.appendChild(c)}else td.textContent=x;tr.appendChild(td)});tb.appendChild(tr)}}
+let ecCur=null;function drawEC(){const c=document.getElementById("ec");c.textContent="";const N=Math.ceil(tmax/6),bins=Object.keys(KC).map(_=>Array(N+1).fill(0)),ks=Object.keys(KC);
+ EV.forEach(e=>{const i=Math.floor(e.t/6);if(i>=0&&i<=N)bins[ks.indexOf(e.kind)][i]++});
+ const tot=bins[0].map((_,i)=>bins.reduce((a,b)=>a+b[i],0)),mx=Math.max(5,...tot)*1.1,bw=(CW-CL-CR)/(N+1);
+ for(let i=0;i<=N;i++){let y=CH2-20;ks.forEach((k,j)=>{const h=(CH2-34)*bins[j][i]/mx;if(h>0){el(c,"rect",{x:CL+i*bw,y:y-h,width:Math.max(bw-0.5,0.5),height:h,fill:KC[k]});y-=h}})}
+ el(c,"text",{x:CL,y:12,"font-size":10.5,fill:"#4a5668"},"Events per 6 h (max "+Math.round(mx/1.1)+"), stacked by kind");
+ for(let d=0;d*24<=tmax;d+=Math.ceil(tmax/24/8))el(c,"text",{x:cx(d*24),y:CH2-6,"font-size":10,"text-anchor":"middle"},"day "+(Math.floor(t0/24)+d+1));
+ ecCur=el(c,"line",{x1:0,x2:0,y1:18,y2:CH2-20,stroke:"#070f26","stroke-width":1.5})}
+const CH2=150;
+const m=location.hash.match(/t=(\d+)/);if(m){T=+m[1];play=false;document.getElementById("pp").textContent="Play"}
+const sp=document.getElementById("sp");const ms=location.hash.match(/s=([\d.]+)/);if(ms)sp.value=ms[1];
+let last=performance.now();function loop(now){const dt=Math.min((now-last)/1000,0.2);last=now;if(play){T+=dt*+sp.value;if(T>tmax)T=0}draw();requestAnimationFrame(loop)}
+document.getElementById("pp").onclick=function(){play=!play;this.textContent=play?"Pause":"Play"};
+document.getElementById("sl").oninput=function(){T=+this.value;draw()};
+run();requestAnimationFrame(loop);
+</script></body></html>
