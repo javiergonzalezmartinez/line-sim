@@ -47,7 +47,7 @@ main{max-width:1240px;margin:auto;padding:22px 16px 48px;display:grid;gap:34px}
 .orders li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}.orders em{font-style:normal;font-size:13px;font-weight:600;color:#fff;border-radius:4px;padding:2px 8px;align-self:start}.orders span{grid-column:1/-1}
 #intro[hidden]{display:none!important}#intro{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;justify-content:space-between}#intro p{flex:1 1 320px}
 #levers>p,.card>p,#scen>p,#report>p,#gan>p,#cap>p,#out>p,#ord>p,#ord h3+p,#oOut>p,#reto>p,details p{color:var(--soft);font-size:15px;max-width:70ch}#levers h2{margin-bottom:4px}#prog{font-variant-numeric:tabular-nums;color:var(--ink)!important}
-.mv{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}#try,#road,.go{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}button:disabled{opacity:.5;cursor:default}
+.mv a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;background:var(--ink);color:var(--bg);font-weight:600;text-decoration:none}.mv{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}#try,#road,.go{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}button:disabled{opacity:.5;cursor:default}
 .ck{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center;min-height:44px;font-size:15px}.ck input{width:20px;height:20px;accent-color:var(--acc)}
 #lev,#map,.plain{list-style:none;margin:0;padding:0}#lev li,.rows li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}#map li,.plain li{padding:12px 0;border-top:1px solid var(--line)}#lev b,#map b,.plain b{font-weight:600}#lev .steps,#map .steps,.plain .steps{height:10px;margin:5px 0;max-width:420px}#lev span,#map span,.plain span,.end{font-size:14px;color:var(--soft);display:block}#lev .eur,#map .eur,.plain .eur{color:var(--ink);font-weight:600}#lev .end{display:block}.act{display:grid;gap:6px}.quiet{background:none;font-size:14px;color:var(--soft);padding:0 8px}
 .cost{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:14px;margin-top:6px}.cost input{width:130px}
@@ -72,7 +72,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 <nav id="nav" aria-label="Apartados"><button type="button" data-g="planta" aria-pressed="true">Planta</button><button type="button" data-g="probar">Probar</button><button type="button" data-g="mejorar">Mejorar</button><button type="button" data-g="pedidos">Pedidos</button><button type="button" data-g="informe">Informe</button></nav>
 <div id="intro"><p id="lesson"></p><button id="edt" type="button">Editar una copia</button></div>
 <section id="hist" class="card" hidden><div class="top"><h2>Planta desde un histórico</h2><button id="hClose" type="button">Cerrar</button></div>
-<p>Con una fila por lote y etapa (lote, etapa, inicio y fin; mejor si también hay producto y máquina) estimo los pasos, las horas, las máquinas, los cambios de producto y los turnos. Todo se calcula aquí: el archivo no se envía a ningún sitio.</p>
+<p>Con una fila por lote y etapa (lote, etapa, inicio y fin; mejor si también hay producto y máquina) estimo los pasos, las horas, las máquinas, los cambios de producto y los turnos. Después simulo los mismos lotes y ajusto la planta hasta que se parece a la tuya. Todo se calcula aquí: el archivo no se envía a ningún sitio.</p>
 <div class="fs"><label>Archivo de Excel (.xlsx) o CSV<input id="hFile" type="file" accept=".xlsx,.csv,.txt,.tsv,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label></div>
 <label class="col">O pega las filas, también copiadas de Excel, con la fila de títulos<textarea id="hText" rows="6" spellcheck="false" placeholder="lote;producto;etapa;maquina;inicio;fin&#10;L001;A;Mezcla;M1;01/03/2026 08:30;01/03/2026 11:10"></textarea></label>
 <details id="hCols" hidden><summary>Qué columna es cada cosa</summary><div class="fs"></div></details>
@@ -137,6 +137,8 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 <script>%%LAB%%</script>
 <script>%%EDITOR%%</script>
 <script>%%LOTLOG%%</script>
+<script>%%LOGTUNE%%</script>
+<script>%%SHARE%%</script>
 <script>%%PDF%%</script>
 <script>%%TOOLS%%</script>
 <script>%%LIMITS%%</script>

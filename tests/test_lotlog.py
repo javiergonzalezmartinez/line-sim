@@ -1,5 +1,6 @@
 """Plant from a lot log: the log of a plant that we know has to give that plant back, and a bad log a clear message."""
 import contextlib
+import dataclasses
 import io
 import json
 import os
@@ -53,6 +54,29 @@ class LotLogTests(unittest.TestCase):
         c = lotlog.compare(self.rows, self.cfg, 5)
         self.assertAlmostEqual(c["lead"][0] / c["real"]["lead"], 1, delta=.12)
         self.assertAlmostEqual(c["thr"][0] / c["real"]["thr"], 1, delta=.05)
+
+    def test_tuning_resembles_lots_that_it_has_not_seen(self):
+        from plantsim import logtune
+        from plantsim.cli import load
+
+        def gap(rows, cfg):
+            k = logtune.check(rows, cfg)
+            return abs(sum(k["sim"]) / len(k["sim"]) / k["lead"] - 1)
+
+        def log(name, **more):
+            p = dataclasses.replace(load(f"examples/{name}.json"), **more)
+            path = os.path.join(self.dir.name, name + ".csv")
+            lotlog.write_log(p, simulate(p), path)
+            return lotlog.read_log(path)
+        rows = log("automotive", dispatch="same_product_first", seed=21)
+        raw = lotlog.fit(rows)
+        cfg = logtune.tune(rows, raw)
+        self.assertEqual(cfg["dispatch"], "same_product_first")
+        self.assertLess(gap(rows, cfg), min(.2, gap(rows, raw) / 2))
+        rows = log("assembly", seed=33)
+        cfg = logtune.tune(rows, lotlog.fit(rows))
+        self.assertGreater(sum(s.get("crew") == logtune.SHARED for s in cfg["stages"]), 2)   # assemblers are shared
+        self.assertLess(gap(rows, cfg), .3)
 
     def test_command_writes_a_config_that_plantsim_accepts(self):
         from plantsim import cli
