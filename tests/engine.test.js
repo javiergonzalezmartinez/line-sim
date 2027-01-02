@@ -137,22 +137,38 @@ for (const r of ref.plants) test('shipped plant, same as Python: ' + r.name, () 
 });
 
 // ---- the 3D page's own modules
-const LOTLOG = require('../plantsim/view3d/lotlog.js'), pdf = require('../plantsim/view3d/pdf.js'), { leadSplit } = require('../plantsim/engine.js');
+const LOTLOG = require('../plantsim/view3d/lotlog.js'), LOGTUNE = require('../plantsim/view3d/logtune.js'), pdf = require('../plantsim/view3d/pdf.js'), { leadSplit } = require('../plantsim/engine.js');
 const plant = n => JSON.parse(fs.readFileSync(path.join(__dirname, `../examples/${n}.json`), 'utf8'));
 
-test('a plant from a log: the page and Python estimate the same from the same file', () => {
+test('a plant from a log: the page and Python estimate the same from the same file', async () => {
   for (const [n, x] of Object.entries(ref.logs)) {
     const rows = LOTLOG.read(x.csv), c = LOTLOG.fit(rows), s = LOTLOG.stats(rows, c);
     assert.strictEqual(c.stages.length, x.cfg.stages.length, n);
-    c.stages.forEach((a, i) => { const b = x.cfg.stages[i]; assert.deepStrictEqual(Object.keys(a).sort(), Object.keys(b).sort(), n + ' ' + b.name); for (const k in b) if (typeof b[k] === 'number') assert.ok(Math.abs(a[k] - b[k]) < .002, `${n} ${b.name} ${k}: ${a[k]} vs ${b[k]}`); else if (k !== 'name' || b.kind !== 'wait') assert.deepStrictEqual(a[k], b[k], n + ' ' + b.name); });
+    c.stages.forEach((a, i) => { const b = x.cfg.stages[i]; assert.deepStrictEqual(Object.keys(a).sort(), Object.keys(b).sort(), n + ' ' + b.name); for (const k in b) if (typeof b[k] === 'number') assert.ok(Math.abs(a[k] - b[k]) < .002, `${n} ${b.name} ${k}: ${a[k]} vs ${b[k]}`); else if (k !== 'crew' && (k !== 'name' || b.kind !== 'wait')) assert.deepStrictEqual(a[k], b[k], n + ' ' + b.name); });
     assert.deepStrictEqual([c.products, c.release_every, c.horizon, c._estimates.length], [x.cfg.products, x.cfg.release_every, x.cfg.horizon, x.cfg._estimates.length], n);
-    assert.ok(Math.abs(s.lead - x.real.lead) < 1e-6 && Math.abs(s.thr - x.real.thr) < 1e-6, n);
+    const k = await LOGTUNE.check(rows, c, 1); assert.ok(Math.abs(k.lead - x.real.lead) < 1e-6 && Math.abs(s.thr - x.real.thr) < 1e-6, n); assert.strictEqual(k.lots, x.real.checked, n);
   }
 });
 
 test('a log written by the page gives back machines and changeovers', () => {
   const P = plant('home_care'), text = LOTLOG.write(P, simulate(P)), got = Object.fromEntries(LOTLOG.fit(LOTLOG.read(text)).stages.map(s => [s.name, s]));
   for (const s of P.stages.filter(s => s.kind === 'process' && s.capacity == null)) { assert.strictEqual(got[s.name].servers, s.servers || 1, s.name); assert.ok(Math.abs((got[s.name].changeover || 0) - (s.changeover || 0)) <= .1 * Math.max(1, s.changeover || 0), s.name); }
+});
+
+const SHARE = require('../plantsim/view3d/share.js'), zlib = require('node:zlib');
+const logOf = P => LOTLOG.read(LOTLOG.write(P, simulate(P))), gap = k => Math.abs(k.sim.reduce((a, b) => a + b, 0) / k.sim.length / k.lead - 1);
+
+test('a tuned plant resembles lots that it has not seen, and finds the rule that the plant follows', async () => {
+  const rows = logOf({ ...plant('automotive'), dispatch: 'same_product_first', seed: 21 }), raw = LOTLOG.fit(rows), c = await LOGTUNE.tune(rows, raw), before = gap(await LOGTUNE.check(rows, raw)), after = gap(await LOGTUNE.check(rows, c));
+  assert.strictEqual(c.dispatch, 'same_product_first'); assert.ok(after < .2 && after < before / 2, `${before} -> ${after}`);
+  const fifo = await LOGTUNE.tune(...(x => [x, LOTLOG.fit(x)])(logOf({ ...plant('automotive'), seed: 21 }))); assert.ok(!fifo.dispatch || fifo.dispatch === 'fifo');
+});
+
+test('the same people at several steps are found, and travel in the link', async () => {
+  const rows = logOf({ ...plant('assembly'), seed: 33 }), c = await LOGTUNE.tune(rows, LOTLOG.fit(rows)), k = await LOGTUNE.check(rows, c); assert.ok(c.stages.filter(s => s.crew === LOGTUNE.SHARED).length > 2); assert.ok(gap(k) < .3);
+  const p = SHARE.passport(c, LOTLOG.stats(rows, c), k.waits, 'Bicis', rows), { twin, kit } = await SHARE.links(p); assert.strictEqual(twin.split('#')[1], kit.split('#')[1]); assert.ok(twin.length < 4000);
+  const [, kind, body] = twin.match(/#planta=([zj])([\w-]+)$/), raw = Buffer.from(body, 'base64url'); assert.deepStrictEqual(JSON.parse(kind === 'z' ? zlib.inflateRawSync(raw) : raw), JSON.parse(JSON.stringify(p)));
+  const own = p.s.filter(s => s.z === p.w.findIndex(w => w[0] === LOGTUNE.SHARED)); assert.ok(own.length > 2 && own.every(s => s.g >= 1 && s.o <= 168)); assert.ok(Math.abs(p.p.reduce((a, x) => a + x[1], 0) - p.t) < .1);
 });
 
 test('log reader: tabs, accents, dates, repeated rows and errors in words', () => {

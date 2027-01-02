@@ -24,7 +24,10 @@ What it estimates, per stage:
   wait         the time between steps is not turned into stages: the simulation has to produce it with its queues. Only when lots wait over 1 h
                although their resource had long been free is there a planned wait (quarantine, cooling), added as a stage. If there is always a
                queue, the sign is that lots do not start in the order they arrived. Needs `resource`.
-Then it simulates the plant (10 seeds) and compares throughput and lead time with the log. A gap means that something matters that the log
+  people       when lots stay half done while the plant is closed, the work needs people: their shifts go to `crews` and the hours count open time only.
+  runs         lots of the same product that enter one after another.
+Then plantsim.logtune runs the plant on the very lots of the log, tunes what the log does not show (queue rule, shared people, planned waits) on the first two
+thirds of the lots, and compares the last third with the log (10 seeds). A gap means that something matters that the log
 does not show: priorities, people, material, transport. It is a starting point to discuss with the plant, not a validated model.
 """
 from __future__ import annotations
@@ -235,6 +238,41 @@ def _window(starts: List[float], waits: List[tuple]) -> tuple:
     return ((float(a), float(b)) if b - a <= 20 and night >= 5 else None), work if weekend >= 2 else 7
 
 
+def _open_hours(a: float, b: float, cal) -> float:
+    from .model import _next_open, _open_until
+    t, out = _next_open(a, cal), 0.0
+    while t < b:
+        end = min(_open_until(t, cal), b)
+        out += end - t
+        t = _next_open(max(end, t + 1e-6), cal)
+    return out
+
+
+def _paused(rows: List[dict]) -> Optional[tuple]:
+    """((from, to), workdays, open hours of each row) when the work stops with the people: nothing starts or ends in the closed hours, some lots are left
+    half done until the next shift, and without those hours the times are much more alike. None for a machine that goes on alone."""
+    if len(rows) < 40 or max(e["end"] for e in rows) - min(e["start"] for e in rows) < 24 * 14:
+        return None
+    marks = [t for e in rows for t in (e["start"] + 1e-6, e["end"] - 1e-6)]
+    days = {int(t // 24) % 7 for t in marks}
+    work = 7
+    while work > 1 and work - 1 not in days:
+        work -= 1
+    hours = [t % 24 for t in marks]
+    a, b = int(min(hours)), int(max(hours)) + 1
+    if b - a > 20:
+        a, b = 0, 24
+    if b - a == 24 and work == 7:
+        return None
+    from .model import _release_calendar
+    cal = _release_calendar(argparse.Namespace(release={"window": [a, b], "workdays": work}))
+    net = [_open_hours(e["start"], e["end"], cal) for e in rows]
+    raw = [e["end"] - e["start"] for e in rows]
+    if sum(1 for x, y in zip(raw, net) if x - y > 1) < 5 or st.pstdev(net) / max(st.mean(net), 1e-9) > .67 * st.pstdev(raw) / max(st.mean(raw), 1e-9):
+        return None
+    return (a, b), work, net
+
+
 def _turns(rows: List[dict], names: int) -> int:
     """How many of the named resources take part in any stretch of consecutive lots. Machines side by side: all of them. People who relieve each other: fewer."""
     xs, k = [e["resource"] for e in sorted(rows, key=lambda e: e["start"])], 3 * names
@@ -285,7 +323,10 @@ def _entry(starts: List[float]) -> Optional[dict]:
 
 
 def _changeover(rows: List[dict], arrive: Dict[tuple, float], window: bool) -> float:
-    """Extra gap between two lots of a resource when the product changes. The gap counts from the moment both the resource and the lot were there."""
+    """Extra gap between two lots of a resource when the product changes. The gap counts from the moment both the resource and the lot were there.
+    It cannot be longer than the quickest gaps with a change: what goes over that is waiting for something else."""
+    quick = [b["start"] - a["end"] for a, b in _pairs(rows) if a["product"] != b["product"]]
+    top = _q(quick, .1) if len(quick) >= 20 else float("inf")
     queued, rest, waits = ([], []), ([], []), ([], [])             # (same product, change)
     for a, b in _pairs(rows):
         t = arrive.get((b["lot"], b["stage"]))
@@ -302,8 +343,11 @@ def _changeover(rows: List[dict], arrive: Dict[tuple, float], window: bool) -> f
         order = (rest, queued)
     for same, change in order:
         if len(change) >= 5 and (len(same) >= 5 or not window):
-            return max(0.0, _q(change, .5) - (_q(same, .5) if len(same) >= 5 else 0.0))
+            return max(0.0, min(top, _q(change, .5) - (_q(same, .5) if len(same) >= 5 else 0.0)))
     return 0.0
+
+
+PEOPLE = "People of "
 
 
 def fit(rows: List[dict]) -> dict:
@@ -328,13 +372,16 @@ def fit(rows: List[dict]) -> dict:
     order = sorted(position, key=lambda s: (st.mean(position[s]), s))
     first = sorted(xs[0]["start"] for xs in lots.values() if xs[0]["stage"] == begins)
     span = first[-1] - first[0]
-    stages, notes = [], []
+    stages, notes, crews = [], [], {}
     for name in order:
         es = [e for e in rows if e["stage"] == name]
-        dur = [e["end"] - e["start"] for e in es]
+        stops = _paused(es)
+        dur = stops[2] if stops else [e["end"] - e["start"] for e in es]
         mean, share = st.mean(dur), len({e["lot"] for e in es} & whole) / len(whole)
         cv = round(st.pstdev(dur) / mean, 3) if mean > 0 else 0.0
         window, days = _window([e["start"] for e in es], [(arrive[e["lot"], name], e["start"]) for e in es if (e["lot"], name) in arrive])
+        if stops:
+            window, days = None, 7
         res = {e["resource"] for e in es if e["resource"]}
         peak = now = 0
         for _, d in sorted([(e["start"], 1) for e in es] + [(e["end"], -1) for e in es]):
@@ -345,17 +392,17 @@ def fit(rows: List[dict]) -> dict:
         if res and turns < len(res):
             servers = max(1, turns, _together(es))
             notes.append(f"{name}: {len(res)} names that take turns, {servers} at a time. Counted as {servers}, not {len(res)}")
-        change = _changeover(es, arrive, bool(window))
+        change = _changeover(es, arrive, bool(window or stops))
         idle = _planned(es, arrive, change)
-        if share >= .5 and not window and days == 7:
+        if share >= .5 and not window and days == 7 and not stops:
             mixed = _shuffled(es, arrive)
             if len(idle) >= 15:
                 if _q(idle, .1) > 1:
                     low, sd = st.median(idle), (_q(idle, .75) - _q(idle, .25)) / 1.35
-                    stages.append({"name": f"Wait before {name}", "kind": "wait", "hours": round(low, 2), "cv": round(min(1.0, sd / low), 3)})
+                    stages.append({"name": f"Wait before {name}", "kind": "wait", "hours": round(low, 2), "cv": round(min(1.0, sd / low), 3), "_before": name})
                     notes.append(f"{name}: lots wait about {low:.1f} h even with a free resource, taken as a planned wait")
             elif mixed and mixed[0] > 1:
-                stages.append({"name": f"Wait before {name}", "kind": "wait", "hours": round(mixed[0], 2), "cv": round(min(1.0, mixed[1] / mixed[0]), 3)})
+                stages.append({"name": f"Wait before {name}", "kind": "wait", "hours": round(mixed[0], 2), "cv": round(min(1.0, mixed[1] / mixed[0]), 3), "_before": name})
                 notes.append(f"{name}: always with a queue, but lots do not start in the order they arrive. Taken as a wait of about {mixed[0]:.1f} h that changes from lot to lot; it could also be a priority rule")
         s = {"name": name, "kind": "process", "hours": round(mean, 5), "cv": cv}
         if share < .5:
@@ -373,6 +420,11 @@ def fit(rows: List[dict]) -> dict:
             if visits > 1.02:
                 s["retest_p"] = round(min(.5, 1 - 1 / visits), 3)
                 notes.append(f"{name}: some lots repeat it, modelled as a retest chance")
+        if stops and s["kind"] == "process":
+            (a, b), work, _ = stops
+            s["crew"] = PEOPLE + name
+            crews[s["crew"]] = {"shifts": [[a, b, _together(es)]], "workdays": work}
+            notes.append(f"{name}: lots stay half done while it is closed, so the work needs people. Hours counted from {a} to {b} h, {work} days a week, {_together(es)} at a time")
         if window:
             s["window"] = list(window)
         if days < 7:
@@ -383,6 +435,12 @@ def fit(rows: List[dict]) -> dict:
     count = Counter(xs[0]["product"] for xs in lots.values())
     low = min(count.values())
     products = [p for p, n in sorted(count.items(), key=lambda x: -x[1]) for _ in range(max(1, min(6, round(n / low))))]      # a product with twice the lots appears twice in the rotation
+    begun = [xs[0]["product"] for xs in sorted((xs for xs in lots.values() if xs[0]["stage"] == begins), key=lambda xs: xs[0]["start"])]
+    seen, usual = (sum(1 for a, b in zip(xs, xs[1:]) if a != b) / max(1, len(xs) - 1) for xs in (begun, products * 2))
+    run = min(20, 60 // len(products), int(usual / seen + .5)) if seen else 1
+    if run > 1:                                                    # lots of one product come one after another
+        products = [p for p in products for _ in range(run)]
+        notes.append(f"Lots of the same product enter one after another, about {run} times more than in a plain rotation")
     every = span / max(1, len(first) - 1)
     entry, pace = _entry(first), every
     if entry:                                                      # the pace counts open hours only
@@ -399,7 +457,7 @@ def fit(rows: List[dict]) -> dict:
             a, b, shut = *entry["window"], []
             for s in stages:
                 hours = [e["start"] % 24 for e in rows if e["stage"] == s["name"]]
-                if s["kind"] != "wait" and "window" not in s and hours and min(hours) >= a and max(hours) <= b + 1:
+                if s["kind"] != "wait" and "window" not in s and "crew" not in s and hours and min(hours) >= a and max(hours) <= b + 1:
                     s["window"] = [a, min(24.0, b + 1)]
                     if "workdays" in entry and all(e["start"] // 24 % 7 < entry["workdays"] for e in rows if e["stage"] == s["name"]):
                         s["workdays"] = entry["workdays"]
@@ -411,29 +469,29 @@ def fit(rows: List[dict]) -> dict:
     if st.mean(leads[-third:]) > 1.5 * st.mean(leads[:third]):
         notes.append("The lead time grows along the log: the plant received more than it could make, so the comparison of lead times is not fair")
     return {"note": "Estimated from a lot log with plantsim.lotlog. A starting point, not a validated model.", "about": {"title": "Plant from a log", "es": {"title": "Planta desde un histórico"}},
-            "stages": stages, "products": products, "release_every": round(max(pace, 1e-4), 5), **({"release": entry} if entry else {}), "_route": [begins, ends],
+            "stages": stages, "products": products, "release_every": round(max(pace, 1e-4), 5), **({"release": entry} if entry else {}), **({"crews": crews} if crews else {}), "_route": [begins, ends],
             "horizon": 336 if every < .2 else 1680 if every < 12 else 3360, "warmup": 168 if every < .2 else 336, "seed": 1, "_estimates": notes}      # a fast line needs fewer weeks
 
 
 def compare(rows: List[dict], cfg: dict, n: int = 10) -> dict:
-    """Throughput and lead time of the log (only lots with the whole route, first and last tenth left out) against the simulated plant."""
-    from .model import Plant, Stage, simulate
+    """Throughput and lead time of the log against the simulated plant. Lead time: lots with the whole route that were not used to tune it."""
+    from .logtune import check, plant_of
+    from .model import simulate
     from .whatif import mean_ci
     lots = defaultdict(list)
     for e in rows:
         lots[e["lot"]].append(e)
     a, b = cfg["_route"]
     runs = sorted((min(e["start"] for e in xs), max(e["end"] for e in xs)) for xs in lots.values() if {a, b} <= {e["stage"] for e in xs})
-    k = len(runs) // 10
-    mid = runs[k:len(runs) - k] or runs
     done = sorted({e["lot"]: e["end"] for e in sorted(rows, key=lambda e: e["end"]) if e["stage"] == b}.values())
-    real = {"lead": st.mean(y - x for x, y in mid) / 24, "thr": (len(done) - 1) / max(done[-1] - done[0], 1e-9) * 168, "lots": len(lots), "whole": len(runs)}
-    keep = {f.name for f in dataclasses.fields(Stage)}
-    p = Plant(stages=[Stage(**{a: (tuple(b) if a == "window" else b) for a, b in s.items() if a in keep}) for s in cfg["stages"]], **{a: cfg[a] for a in ("products", "release_every", "release", "horizon", "warmup", "seed") if a in cfg})
+    real = {"thr": (len(done) - 1) / max(done[-1] - done[0], 1e-9) * 168, "lots": len(lots), "whole": len(runs)}
+    p = plant_of(cfg)
     rs = [simulate(dataclasses.replace(p, seed=i + 1)) for i in range(n)]
-    lead, thr = [r.mean_lead_time_days for r in rs], [r.throughput_per_week for r in rs]
+    last = check(rows, cfg, n)                                     # lead time: the last third of the lots, each one entering when it did
+    real.update(lead=last["lead"], checked=last["lots"])
+    lead, thr = last["sim"], [r.throughput_per_week for r in rs]
     gap = max(abs(st.mean(lead) / real["lead"] - 1) if real["lead"] else 0.0, abs(st.mean(thr) / real["thr"] - 1))
-    return {"poor": gap > .3, "real": real, "lead": mean_ci(lead)[:3], "thr": mean_ci(thr)[:3], "n": n, "busiest": Counter(r.bottleneck for r in rs).most_common(1)[0][0]}
+    return {"poor": gap > .3, "real": real, "lead": mean_ci(lead)[:3], "thr": mean_ci(thr)[:3], "n": n, "waits": last["waits"], "busiest": Counter(r.bottleneck for r in rs).most_common(1)[0][0]}
 
 
 def unit(days: float) -> tuple:
@@ -444,13 +502,14 @@ def unit(days: float) -> tuple:
 def render_html(cfg: dict, c: dict) -> str:
     f, word = unit(c["real"]["lead"])
     cell = lambda real, sim: f"<td>{real:.2f}</td><td>{sim[0]:.2f} [{sim[1]:.2f}, {sim[2]:.2f}]</td><td>{100 * (sim[0] / real - 1):+.0f}%</td>" if real else "<td>-</td><td>-</td><td>-</td>"
-    cols = ("kind", "servers", "hours", "cv", "changeover", "window", "workdays", "p", "retest_p")
+    cols = ("kind", "servers", "hours", "cv", "changeover", "crew", "window", "workdays", "p", "retest_p")
     body = "".join(f"<tr><td>{H.escape(s['name'])}</td>" + "".join(f"<td>{H.escape(str(s.get(k, '')))}</td>" for k in cols) + "</tr>" for s in cfg["stages"])
-    notes = "".join(f"<li>{H.escape(x)}</li>" for x in cfg.get("_estimates", [])) or "<li>None.</li>"
+    notes = "".join(f"<li>{H.escape(x)}</li>" for x in cfg.get("_estimates", []) + cfg.get("_tuned", [])) or "<li>None.</li>"
     poor = f"<div class='n bad'><b>{POOR}</b></div>" if c["poor"] else ""
     return f"""<!doctype html><html><head><meta charset=utf-8><title>Plant estimated from a log</title><style>body{{font:14px system-ui,sans-serif;margin:16px;max-width:1000px}}table{{border-collapse:collapse;width:100%}}th{{background:#0b1226;color:#fff;text-align:left;padding:5px 8px}}td{{padding:5px 8px;border-bottom:1px solid #dde3ea}}.n{{background:#fff4d6;border-left:4px solid #c98a00;padding:6px 10px;margin:8px 0}}.bad{{background:#fbe3e1;border-color:#b3261e}}</style></head><body><h2>Plant estimated from a log</h2>
 <div class=n>Estimated from {c['real']['lots']} lots, {c['real']['whole']} of them with the whole route. A starting point to discuss, not a validated model: the log does not show priorities, people, material or transport.</div>{poor}
-<table><tr><th></th><th>Log</th><th>Simulated ({c['n']} seeds, 95% interval)</th><th>Gap</th></tr><tr><td>Lead time ({word})</td>{cell(f * c['real']['lead'], [f * x for x in c['lead']])}</tr><tr><td>Throughput (lots/week)</td>{cell(c['real']['thr'], c['thr'])}</tr></table>
+<table><tr><th></th><th>Log</th><th>Simulated ({c['n']} seeds, 95% interval; lead time of the {c['real']['checked']} lots that were not used to tune)</th><th>Gap</th></tr><tr><td>Lead time ({word})</td>{cell(f * c['real']['lead'], [f * x for x in c['lead']])}</tr><tr><td>Throughput (lots/week)</td>{cell(c['real']['thr'], c['thr'])}</tr></table>
+<h3>Waits before each step (hours)</h3><table><tr><th>Step</th><th>Log</th><th>Simulated</th></tr>{''.join(f"<tr><td>{H.escape(k)}</td><td>{x:.1f}</td><td>{y:.1f}</td></tr>" for k, (x, y) in sorted(c['waits'].items(), key=lambda q: -q[1][0]))}</table>
 <p>Busiest in the simulation: <b>{H.escape(c['busiest'])}</b>. One lot enters every {cfg['release_every']:g} h.</p>
 <h3>Estimated stages</h3><table><tr><th>Stage</th>{''.join(f'<th>{k}</th>' for k in cols)}</tr>{body}</table><h3>Decisions taken</h3><ul>{notes}</ul></body></html>"""
 
@@ -488,12 +547,13 @@ def main(argv: Optional[list] = None) -> int:
     ap.add_argument("--columns", metavar="LIST", help='names of your columns when they are not recognised, e.g. "lot=Trace_ID,stage=Station_number"')
     ap.add_argument("--check", metavar="FILE", help="HTML page that compares the simulated plant with the log")
     a = ap.parse_args(argv)
+    from .logtune import tune
     try:
         pairs = [x.split("=", 1) for x in (a.columns or "").split(",") if x.strip()]
         if any(len(x) != 2 for x in pairs):
             raise LogError("--columns looks like lot=Trace_ID,stage=Station_number")
         rows = read_log(a.log, {k.strip(): v.strip() for k, v in pairs} or None)
-        cfg = fit(rows)
+        cfg = tune(rows, fit(rows))
         c = compare(rows, cfg)
     except (OSError, ValueError) as e:
         print(f"plantsim.lotlog: error: {e}", file=sys.stderr)
@@ -505,7 +565,7 @@ def main(argv: Optional[list] = None) -> int:
     k, word = unit(r["lead"])
     print(f"  lead time: log {k * r['lead']:.2f} {word}, simulated {k * c['lead'][0]:.2f} [{k * c['lead'][1]:.2f}, {k * c['lead'][2]:.2f}]")
     print(f"  throughput: log {r['thr']:.1f} lots/week, simulated {c['thr'][0]:.1f} [{c['thr'][1]:.1f}, {c['thr'][2]:.1f}]")
-    for x in cfg["_estimates"] + ([POOR] if c["poor"] else []):
+    for x in cfg["_estimates"] + cfg["_tuned"] + ([POOR] if c["poor"] else []):
         print("  " + x)
     if a.check:
         from .page import write
