@@ -47,7 +47,7 @@ main{max-width:1240px;margin:auto;padding:22px 16px 48px;display:grid;gap:34px}
 .orders li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}.orders em{font-style:normal;font-size:13px;font-weight:600;color:#fff;border-radius:4px;padding:2px 8px;align-self:start}.orders span{grid-column:1/-1}
 #intro[hidden]{display:none!important}#intro{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;justify-content:space-between}#intro p{flex:1 1 320px}
 #levers>p,.card>p,#scen>p,#report>p,#gan>p,#cap>p,#out>p,#ord>p,#ord h3+p,#oOut>p,#reto>p,details p{color:var(--soft);font-size:15px;max-width:70ch}#levers h2{margin-bottom:4px}#prog{font-variant-numeric:tabular-nums;color:var(--ink)!important}
-.mv{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}#try,#road,.go{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}button:disabled{opacity:.5;cursor:default}
+.mv a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;background:var(--ink);color:var(--bg);font-weight:600;text-decoration:none}.mv{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}#try,#road,.go{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}button:disabled{opacity:.5;cursor:default}
 .ck{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center;min-height:44px;font-size:15px}.ck input{width:20px;height:20px;accent-color:var(--acc)}
 #lev,#map,.plain{list-style:none;margin:0;padding:0}#lev li,.rows li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}#map li,.plain li{padding:12px 0;border-top:1px solid var(--line)}#lev b,#map b,.plain b{font-weight:600}#lev .steps,#map .steps,.plain .steps{height:10px;margin:5px 0;max-width:420px}#lev span,#map span,.plain span,.end{font-size:14px;color:var(--soft);display:block}#lev .eur,#map .eur,.plain .eur{color:var(--ink);font-weight:600}#lev .end{display:block}.act{display:grid;gap:6px}.quiet{background:none;font-size:14px;color:var(--soft);padding:0 8px}
 .cost{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:14px;margin-top:6px}.cost input{width:130px}
@@ -72,7 +72,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 <nav id="nav" aria-label="Apartados"><button type="button" data-g="planta" aria-pressed="true">Planta</button><button type="button" data-g="probar">Probar</button><button type="button" data-g="mejorar">Mejorar</button><button type="button" data-g="pedidos">Pedidos</button><button type="button" data-g="informe">Informe</button></nav>
 <div id="intro"><p id="lesson"></p><button id="edt" type="button">Editar una copia</button></div>
 <section id="hist" class="card" hidden><div class="top"><h2>Planta desde un histórico</h2><button id="hClose" type="button">Cerrar</button></div>
-<p>Con una fila por lote y etapa (lote, etapa, inicio y fin; mejor si también hay producto y máquina) estimo los pasos, las horas, las máquinas, los cambios de producto y los turnos. Todo se calcula aquí: el archivo no se envía a ningún sitio.</p>
+<p>Con una fila por lote y etapa (lote, etapa, inicio y fin; mejor si también hay producto y máquina) estimo los pasos, las horas, las máquinas, los cambios de producto y los turnos. Después simulo los mismos lotes y ajusto la planta hasta que se parece a la tuya. Todo se calcula aquí: el archivo no se envía a ningún sitio.</p>
 <div class="fs"><label>Archivo de Excel (.xlsx) o CSV<input id="hFile" type="file" accept=".xlsx,.csv,.txt,.tsv,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label></div>
 <label class="col">O pega las filas, también copiadas de Excel, con la fila de títulos<textarea id="hText" rows="6" spellcheck="false" placeholder="lote;producto;etapa;maquina;inicio;fin&#10;L001;A;Mezcla;M1;01/03/2026 08:30;01/03/2026 11:10"></textarea></label>
 <details id="hCols" hidden><summary>Qué columna es cada cosa</summary><div class="fs"></div></details>
@@ -1933,6 +1933,13 @@ const LOTLOG = (() => {
     const hours = starts.map(t => Math.floor(mod(t, 24))), a = Math.min(...hours), b = Math.max(...hours) + 1, night = waits.filter(([x, y]) => div(y, 24) > div(x, 24) || (mod(y, 24) < a + 1 && mod(x, 24) < a)).length, weekend = waits.filter(([x, y]) => div(y, 168) > div(x, 168) || work <= mod(div(x, 24), 7)).length;
     return [b - a <= 20 && night >= 5 ? [a, b] : null, weekend >= 2 ? work : 7];
   }
+  // The work stops with the people: [[from, to], workdays, open hours of each row], or null for a machine that goes on alone
+  function paused(rows) {
+    if (rows.length < 40 || Math.max(...rows.map(e => e.end)) - Math.min(...rows.map(e => e.start)) < 24 * 14) return null; const marks = rows.flatMap(e => [e.start + 1e-6, e.end - 1e-6]), days = new Set(marks.map(t => mod(div(t, 24), 7))); let work = 7; while (work > 1 && !days.has(work - 1)) work--;
+    const hours = marks.map(t => mod(t, 24)); let a = Math.trunc(Math.min(...hours)), b = Math.trunc(Math.max(...hours)) + 1; if (b - a > 20) { a = 0; b = 24; } if (b - a === 24 && work === 7) return null; const cal = releaseCalendar({ release: { window: [a, b], workdays: work } });
+    const net = rows.map(e => { let t = nextOpen(e.start, cal), out = 0; while (t < e.end) { const end = Math.min(openUntil(t, cal), e.end); out += end - t; t = nextOpen(Math.max(end, t + 1e-6), cal); } return out; }), raw = rows.map(e => e.end - e.start);
+    return raw.filter((x, i) => x - net[i] > 1).length < 5 || pstdev(net) / Math.max(mean(net), 1e-9) > .67 * pstdev(raw) / Math.max(mean(raw), 1e-9) ? null : [[a, b], work, net];
+  }
   // Names that take part in any stretch of consecutive lots: all of them for machines side by side, fewer for people who relieve each other
   function turnsOf(rows, names) { const xs = [...rows].sort((a, b) => a.start - b.start).map(e => e.resource), k = 3 * names; if (names < 2 || xs.length < 4 * k) return names; const n = []; for (let i = 0; i + k <= xs.length; i += k) n.push(new Set(xs.slice(i, i + k)).size); return q(n, .5); }
   // Lots in work at the same time, leaving out levels that hold for less than 2% of the working time
@@ -1945,26 +1952,27 @@ const LOTLOG = (() => {
     const days = new Set(starts.map(t => mod(div(t, 24), 7))); let work = 7; while (work > 1 && !days.has(work - 1)) work--; if (work < 7 && starts[n - 1] - starts[0] >= 24 * 13) out.workdays = work; return out;
   }
   function changeover(rows, arrive, closes) {
+    const quick = pairs(rows).filter(([a, b]) => a.product !== b.product).map(([a, b]) => b.start - a.end), top = quick.length >= 20 ? q(quick, .1) : Infinity;      // not longer than the quickest gaps with a change
     const queued = [[], []], rest = [[], []], waits = [[], []], few = g => Math.min(g[0].length, g[1].length);
     for (const [a, b] of pairs(rows)) { const t = arrive.get(id(b)); if (t == null || (closes && div(a.end, 24) !== div(b.start, 24))) continue; const k = a.product !== b.product ? 1 : 0; (t <= a.end ? queued : rest)[k].push(b.start - Math.max(t, a.end)); if (b.start - a.end > 1) waits[k].push(b.start - t); }
     const order = queued[0].length >= 5 && q(queued[0], .5) > .5 ? [waits, rest, queued] : few(queued) < 5 && few(rest) >= 5 ? [rest, queued] : [queued, rest];
-    for (const [same, change] of order) if (change.length >= 5 && (same.length >= 5 || !closes)) return Math.max(0, q(change, .5) - (same.length >= 5 ? q(same, .5) : 0)); return 0;
+    for (const [same, change] of order) if (change.length >= 5 && (same.length >= 5 || !closes)) return Math.max(0, Math.min(top, q(change, .5) - (same.length >= 5 ? q(same, .5) : 0))); return 0;
   }
 
   // ---- the plant
   function fit(rows) {
-    const lots = group(rows, e => e.lot), position = new Map(), arrive = new Map(), stages = [], notes = []; lots.forEach(xs => xs.sort((a, b) => a.start - b.start || a.end - b.end)); const all = [...lots.values()], ends = common(all.map(xs => xs[xs.length - 1].stage)), begins = common(all.map(xs => xs[0].stage)), whole = new Set(all.filter(xs => xs[0].stage === begins && xs[xs.length - 1].stage === ends).map(xs => xs[0].lot));
+    const lots = group(rows, e => e.lot), position = new Map(), arrive = new Map(), stages = [], notes = [], crews = {}; lots.forEach(xs => xs.sort((a, b) => a.start - b.start || a.end - b.end)); const all = [...lots.values()], ends = common(all.map(xs => xs[xs.length - 1].stage)), begins = common(all.map(xs => xs[0].stage)), whole = new Set(all.filter(xs => xs[0].stage === begins && xs[xs.length - 1].stage === ends).map(xs => xs[0].lot));
     if (whole.size < 10) fail(`Menos de 10 lotes van de «${begins}» a «${ends}». Usa un histórico más largo.`);
     lots.forEach((xs, lot) => xs.forEach((e, i) => { if (whole.has(lot)) { if (!position.has(e.stage)) position.set(e.stage, []); position.get(e.stage).push(i / Math.max(1, xs.length - 1)); } if (i) arrive.set(id(e), xs[i - 1].end); }));
     const first = sorted(all.filter(xs => xs[0].stage === begins).map(xs => xs[0].start)), span = first[first.length - 1] - first[0], place = new Map([...position].map(([k, v]) => [k, mean(v)]));
     [...position.keys()].sort((a, b) => place.get(a) - place.get(b) || (a < b ? -1 : 1)).forEach(name => {
-      const es = rows.filter(e => e.stage === name), dur = es.map(e => e.end - e.start), m = mean(dur), seen = new Set(es.map(e => e.lot)), share = [...seen].filter(l => whole.has(l)).length / whole.size, [open, days] = windowOf(es.map(e => e.start), es.filter(e => arrive.has(id(e))).map(e => [arrive.get(id(e)), e.start])), res = new Set(es.map(e => e.resource).filter(Boolean));
+      const es = rows.filter(e => e.stage === name), stops = paused(es), dur = stops ? stops[2] : es.map(e => e.end - e.start), m = mean(dur), seen = new Set(es.map(e => e.lot)), share = [...seen].filter(l => whole.has(l)).length / whole.size, [open, days] = stops ? [null, 7] : windowOf(es.map(e => e.start), es.filter(e => arrive.has(id(e))).map(e => [arrive.get(id(e)), e.start])), res = new Set(es.map(e => e.resource).filter(Boolean));
       let peak = 0, now = 0; [...es.map(e => [e.start, 1]), ...es.map(e => [e.end, -1])].sort((a, b) => a[0] - b[0] || a[1] - b[1]).forEach(([, d]) => { now += d; peak = Math.max(peak, now); });
-      const turns = res.size ? turnsOf(es, res.size) : 0, servers = res.size && turns < res.size ? Math.max(1, turns, together(es)) : Math.max(1, res.size || peak), change = changeover(es, arrive, !!open), idle = planned(es, arrive, change), before = "Espera antes de " + name; if (res.size && turns < res.size) notes.push(`${name}: ${res.size} nombres que se turnan, ${servers} a la vez. Cuento ${servers}, no ${res.size}.`);
-      if (share >= .5 && !open && days === 7) {
+      const turns = res.size ? turnsOf(es, res.size) : 0, servers = res.size && turns < res.size ? Math.max(1, turns, together(es)) : Math.max(1, res.size || peak), change = changeover(es, arrive, !!(open || stops)), idle = planned(es, arrive, change), before = "Espera antes de " + name; if (res.size && turns < res.size) notes.push(`${name}: ${res.size} nombres que se turnan, ${servers} a la vez. Cuento ${servers}, no ${res.size}.`);
+      if (share >= .5 && !open && days === 7 && !stops) {
         const mixed = shuffled(es, arrive);
-        if (idle.length >= 15) { if (q(idle, .1) > 1) { const lo = median(idle), sd = (q(idle, .75) - q(idle, .25)) / 1.35; stages.push({ name: before, kind: "wait", hours: round(lo, 2), cv: round(Math.min(1, sd / lo), 3) }); notes.push(`${name}: los lotes esperan unas ${h1(lo)} h aunque la máquina esté libre. Lo tomo como una espera prevista.`); } }
-        else if (mixed && mixed[0] > 1) { stages.push({ name: before, kind: "wait", hours: round(mixed[0], 2), cv: round(Math.min(1, mixed[1] / mixed[0]), 3) }); notes.push(`${name}: siempre hay cola, pero los lotes no entran en el orden en que llegan. Lo tomo como una espera de unas ${h1(mixed[0])} h que cambia de un lote a otro; también podría ser una regla de prioridad.`); }
+        if (idle.length >= 15) { if (q(idle, .1) > 1) { const lo = median(idle), sd = (q(idle, .75) - q(idle, .25)) / 1.35; stages.push({ name: before, kind: "wait", hours: round(lo, 2), cv: round(Math.min(1, sd / lo), 3), _before: name }); notes.push(`${name}: los lotes esperan unas ${h1(lo)} h aunque la máquina esté libre. Lo tomo como una espera prevista.`); } }
+        else if (mixed && mixed[0] > 1) { stages.push({ name: before, kind: "wait", hours: round(mixed[0], 2), cv: round(Math.min(1, mixed[1] / mixed[0]), 3), _before: name }); notes.push(`${name}: siempre hay cola, pero los lotes no entran en el orden en que llegan. Lo tomo como una espera de unas ${h1(mixed[0])} h que cambia de un lote a otro; también podría ser una regla de prioridad.`); }
       }
       const s = { name, kind: "process", hours: round(m, 5), cv: m > 0 ? round(pstdev(dur) / m, 3) : 0 };
       if (share < .5) { s.kind = "hold"; s.p = round(share, 3); notes.push(`${name}: solo pasa el ${Math.round(100 * share)} % de los lotes. Lo tomo como un control que retiene.`); }
@@ -1972,20 +1980,21 @@ const LOTLOG = (() => {
         s.servers = servers; if (!res.size && servers > 12) { s.kind = "wait"; delete s.servers; notes.push(`${name}: hasta ${servers} lotes a la vez y sin máquina indicada. Lo tomo como una espera.`); } if (change > .05) s.changeover = round(change, 2);
         const visits = es.length / seen.size; if (visits > 1.02) { s.retest_p = round(Math.min(.5, 1 - 1 / visits), 3); notes.push(`${name}: algunos lotes lo repiten.`); }
       }
+      if (stops && s.kind === "process") { const [[a, b], work] = stops, n = together(es); s.crew = "Personas de " + name; crews[s.crew] = { shifts: [[a, b, n]], workdays: work }; notes.push(`${name}: hay lotes que se quedan a medias mientras está cerrado, así que hace falta gente. Cuento las horas de ${a} a ${b}, ${work} días a la semana y ${n} a la vez.`); }
       if (open) s.window = open; if (days < 7) s.workdays = days; stages.push(s);
     });
     if (!rows.some(e => e.resource)) notes.push("El histórico no dice qué máquina hizo cada lote, así que no puedo separar los cambios de producto ni las esperas previstas de las colas.");
-    const count = [...group(all.map(xs => xs[0].product), x => x)].map(([p, v]) => [p, v.length]), few = Math.min(...count.map(c => c[1])), products = count.sort((a, b) => b[1] - a[1]).flatMap(([p, n]) => Array(Math.max(1, Math.min(6, Math.round(n / few)))).fill(p)), every = span / Math.max(1, first.length - 1), enter = entry(first); let pace = every;
+    const count = [...group(all.map(xs => xs[0].product), x => x)].map(([p, v]) => [p, v.length]), few = Math.min(...count.map(c => c[1])), products = count.sort((a, b) => b[1] - a[1]).flatMap(([p, n]) => Array(Math.max(1, Math.min(6, Math.round(n / few)))).fill(p)), begun = all.filter(xs => xs[0].stage === begins).sort((a, b) => a[0].start - b[0].start).map(xs => xs[0].product), turns = xs => xs.slice(1).filter((x, i) => x !== xs[i]).length / Math.max(1, xs.length - 1), seen = turns(begun), run = seen ? Math.min(20, Math.floor(60 / products.length), Math.floor(turns([...products, ...products]) / seen + .5)) : 1, every = span / Math.max(1, first.length - 1), enter = entry(first); let pace = every; if (run > 1) notes.push(`Los lotes del mismo producto entran seguidos, unas ${run} veces más que si se fueran turnando.`);
     if (enter) {
       const cal = releaseCalendar({ release: enter }), end = first[first.length - 1], h = x => String(Math.floor(x)).padStart(2, "0") + ":" + String(Math.round(x % 1 * 60)).padStart(2, "0"); let t = first[0], hours = 0; while (t < end) { const e = Math.min(openUntil(t, cal), end); hours += e - t; t = nextOpen(Math.max(e, t + 1e-6), cal); } pace = hours / Math.max(1, first.length - 1);
       notes.push("Los lotes solo entran " + [enter.window ? `de ${h(enter.window[0])} a ${h(enter.window[1])}` : "", enter.breaks ? `con parón de ${enter.breaks.map(([a, b]) => `${h(a)} a ${h(b)}`).join(" y de ")}` : "", enter.workdays ? `${enter.workdays} días a la semana` : ""].filter(Boolean).join(", ") + ".");
       if (enter.window) {                                            // nobody starts anything outside those hours either: the machines close too, an hour later so that the last lots get through
-        const [a, b] = enter.window, to = Math.min(24, b + 1), shut = stages.filter(s => { if (s.kind === "wait" || s.window) return false; const xs = rows.filter(e => e.stage === s.name).map(e => e.start), hs = xs.map(t => mod(t, 24)); if (!hs.every(x => x >= a && x <= b + 1)) return false; s.window = [a, to]; if (enter.workdays && xs.every(t => mod(div(t, 24), 7) < enter.workdays)) s.workdays = enter.workdays; return true; });
+        const [a, b] = enter.window, to = Math.min(24, b + 1), shut = stages.filter(s => { if (s.kind === "wait" || s.window || s.crew) return false; const xs = rows.filter(e => e.stage === s.name).map(e => e.start), hs = xs.map(t => mod(t, 24)); if (!hs.every(x => x >= a && x <= b + 1)) return false; s.window = [a, to]; if (enter.workdays && xs.every(t => mod(div(t, 24), 7) < enter.workdays)) s.workdays = enter.workdays; return true; });
         if (shut.length) notes.push(`Ningún trabajo empieza fuera de ese horario en ${shut.length === stages.length ? "ninguna etapa" : shut.map(s => s.name).join(", ")}: cuento con que están cerradas de ${h(to)} a ${h(a)}.`);
       }
     }
     const leads = all.filter(xs => whole.has(xs[0].lot)).sort((a, b) => a[0].start - b[0].start).map(xs => xs[xs.length - 1].end - xs[0].start), third = Math.floor(leads.length / 3); if (mean(leads.slice(-third)) > 1.5 * mean(leads.slice(0, third))) notes.push("El plazo crece a lo largo del histórico: entraba más de lo que la planta podía hacer, así que comparar plazos no es del todo justo.");
-    return { note: "Estimada desde un histórico con line-sim. Es un punto de partida, no un modelo validado.", about: { title: "Planta desde un histórico", es: { title: "Planta desde un histórico" } }, stages, products, release_every: round(Math.max(pace, 1e-4), 5), ...(enter ? { release: enter } : {}), horizon: every < .2 ? 336 : every < 12 ? 1680 : 3360, warmup: every < .2 ? 168 : 336, seed: 1, _route: [begins, ends], _estimates: notes };
+    return { note: "Estimada desde un histórico con line-sim. Es un punto de partida, no un modelo validado.", about: { title: "Planta desde un histórico", es: { title: "Planta desde un histórico" } }, stages, products: run > 1 ? products.flatMap(p => Array(run).fill(p)) : products, release_every: round(Math.max(pace, 1e-4), 5), ...(enter ? { release: enter } : {}), ...(Object.keys(crews).length ? { crews } : {}), horizon: every < .2 ? 336 : every < 12 ? 1680 : 3360, warmup: every < .2 ? 168 : 336, seed: 1, _route: [begins, ends], _estimates: notes };
   }
   // Lead time (days) and lots a week in the log: only lots with the whole route, first and last tenth left out
   function stats(rows, cfg) {
@@ -2001,6 +2010,97 @@ const LOTLOG = (() => {
   return { cells, separator, time, cell, read, heads, fit, stats, write, sheets, book, COLUMNS };
 })();
 if (typeof module !== "undefined") module.exports = LOTLOG;
+</script>
+<script>// Second step of a plant from a log: runs the plant on the very lots of the log and tries what the log cannot tell. Same method as plantsim/logtune.py, where it is explained.
+const LOGTUNE = (() => {
+  if (typeof require === "function" && typeof releaseCalendar === "undefined") Object.assign(globalThis, require("../engine.js"));
+  const GAIN = .01, SHARED = "Personas compartidas", WAIT = "Espera antes de ", clone = x => JSON.parse(JSON.stringify(x)), mean = a => a.reduce((x, y) => x + y, 0) / a.length, sd = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) ** 2))); }, h1 = x => x.toFixed(1).replace(".", ",");
+  const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }, push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+  let rested = 0; const breathe = async () => { if (Date.now() - rested > 40) { await new Promise(r => setTimeout(r)); rested = Date.now(); } };      // the page stays alive
+
+  function look(runs) {
+    const waits = new Map(), leads = []; for (const xs of runs) { for (let i = 1; i < xs.length; i++) waits.set(xs[i][0], (waits.get(xs[i][0]) || 0) + xs[i][1] - xs[i - 1][2]); leads.push(xs[xs.length - 1][2] - xs[0][1]); }
+    waits.forEach((v, k) => waits.set(k, v / runs.length)); return { lead: mean(leads), sd: sd(leads), waits };
+  }
+  function replay(rows, cfg) {
+    const [a, b] = cfg._route, lots = new Map(), since = new Map(); rows.forEach(e => push(lots, e.lot, e)); lots.forEach(xs => xs.sort((x, y) => x.start - y.start || x.end - y.end));
+    const whole = [...lots.keys()].filter(k => { const xs = lots.get(k); return xs[0].stage === a && xs[xs.length - 1].stage === b; }); whole.forEach(k => lots.get(k).forEach(e => push(since, e.stage, e.start - lots.get(k)[0].start)));
+    const usual = new Map([...since].map(([k, v]) => [k, median(v)])), enter = [...lots].map(([k, xs]) => [xs[0].start - (usual.get(xs[0].stage) || 0), k]).sort((x, y) => x[0] - y[0] || (x[1] < y[1] ? -1 : 1)), shift = 168 * Math.ceil(-enter[0][0] / 168), ids = enter.map(x => x[1]), names = new Set(rows.map(e => e.stage));
+    const arrivals = enter.map(([t, k]) => [t + shift, lots.get(k)[0].product]); whole.sort((x, y) => lots.get(x)[0].start - lots.get(y)[0].start); const cut = Math.floor(whole.length / 10), mid = whole.slice(cut, whole.length - cut), k = Math.floor(mid.length * 2 / 3), parts = { learn: mid.slice(0, k), test: mid.slice(k) };
+    const seen = part => look(parts[part].map(l => lots.get(l).map(e => [e.stage, e.start, e.end]))), real = { learn: seen("learn"), test: seen("test") };
+    function run(c, seed, part) {
+      const P = clone(c); P.arrivals = arrivals; delete P.release; P.warmup = 0; P.horizon = arrivals[arrivals.length - 1][0] + 168; P.seed = seed; const at = new Map(simulate(P).batches.map((x, i) => [ids[i], x]));
+      return look(parts[part].map(l => at.get(l).t.filter(x => names.has(c.stages[x[0]].name) && (x[3] > x[2] || c.stages[x[0]].kind !== "hold")).map(x => [c.stages[x[0]].name, x[2], x[3]])));
+    }
+    async function score(c, seeds) {
+      const rs = []; for (const s of seeds) { rs.push(run(c, s, "learn")); await breathe(); } const r = real.learn, gap = new Map(); for (const k of new Set([...r.waits.keys(), ...rs.flatMap(x => [...x.waits.keys()])])) gap.set(k, mean(rs.map(x => x.waits.get(k) || 0)) - (r.waits.get(k) || 0));
+      return [([...gap.values()].reduce((x, y) => x + Math.abs(y), 0) + 2 * Math.abs(mean(rs.map(x => x.lead)) - r.lead) + .5 * Math.abs(mean(rs.map(x => x.sd)) - r.sd)) / Math.max(r.lead, 1e-9), gap];
+    }
+    return { rows, names, parts, real, run, score };
+  }
+
+  // People at work at the same time, when each lot in a step takes `need` of them
+  function busy(rows, need) {
+    const on = rows.filter(e => e.stage in need), marks = [...on.map(e => [e.start, need[e.stage]]), ...on.map(e => [e.end, -need[e.stage]])].sort((a, b) => a[0] - b[0] || a[1] - b[1]), at = new Map(); let now = 0, last = marks[0][0]; for (const [t, d] of marks) { at.set(now, (at.get(now) || 0) + t - last); now += d; last = t; }
+    const total = [...at].reduce((a, [k, h]) => a + (k > 0 ? h : 0), 0); let over = 0; for (const k of [...at.keys()].sort((a, b) => b - a)) { over += at.get(k); if (k > 0 && over >= .02 * total) return k; } return 1;
+  }
+  function share(rows, cfg, names, need) {
+    const c = clone(cfg), size = busy(rows, Object.fromEntries(names.map(n => [n, need[n] || 1]))); let old = null; for (const s of c.stages) if (names.includes(s.name)) { old = old || c.crews[s.crew]; delete c.crews[s.crew]; }
+    c.crews[SHARED] = { shifts: [[old.shifts[0][0], old.shifts[0][1], size]], workdays: old.workdays }; for (const s of c.stages) if (names.includes(s.name)) { s.crew = SHARED; if (need[s.name] > 1) s.crew_n = need[s.name]; } return c;
+  }
+  // How often a machine takes the product it has just made when an older lot of another product waits in front
+  function groups(rows, cfg) {
+    const lots = new Map(), at = new Map(), rest = Object.fromEntries(cfg.stages.filter(s => s._before).map(s => [s._before, s.hours])); rows.forEach(e => push(lots, e.lot, e)); lots.forEach(xs => { xs.sort((a, b) => a.start - b.start || a.end - b.end); xs.slice(1).forEach((e, i) => push(at, e.stage, [e.start, xs[i].end, e.product, e.resource])); });
+    let yes = 0, total = 0; at.forEach((xs, stage) => { xs.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const last = new Map(); xs.forEach(([t, , product, who], i) => { const before = last.get(who); last.set(who, product); if (!who || before === undefined) return; const queue = xs.slice(i, i + 60).filter(x => x[1] + (rest[stage] || 0) <= t); if (queue.length > 1 && queue.reduce((a, b) => (b[1] < a[1] ? b : a))[2] !== before && queue.some(x => x[2] === before)) { total++; yes += product === before; } }); }); return total >= 20 ? yes / total : 0;
+  }
+
+  async function climb(R, cfg, seeds) {
+    let best = clone(cfg), [far, gap] = await R.score(cfg, seeds); const better = async (c, gain = GAIN) => { const [f, g] = await R.score(c, seeds); if (!(f < far - gain)) return false; best = c; far = f; gap = g; return true; };
+    const by = new Map(); cfg.stages.forEach(s => { if (s.crew) { const c = cfg.crews[s.crew]; push(by, c.shifts[0].slice(0, 2) + "/" + c.workdays, s.name); } });
+    for (const names of by.values()) if (names.length > 1) { const base = best; let group = null; for (const lone of [null, ...(names.length > 2 ? names : [])]) { const some = names.filter(n => n !== lone); if (await better(share(R.rows, base, some, {}))) group = some; } for (const n of group || []) await better(share(R.rows, base, group, { [n]: 2 })); }
+    for (let round = 0; round < 2; round++) {
+      let moved = false;
+      for (const name of Object.keys(best.crews || {})) for (const step of [1, 1, 1, -1, -1]) { const c = clone(best); c.crews[name].shifts[0][2] += step; if (c.crews[name].shifts[0][2] >= Math.max(...c.stages.filter(s => s.crew === name).map(s => s.crew_n || 1))) moved = await better(c) || moved; }
+      for (const name of best.stages.map(s => s.name).filter(n => R.names.has(n))) for (let t = 0; t < 3; t++) {
+        const i = best.stages.findIndex(s => s.name === name), w = i && best.stages[i - 1]._before === name ? best.stages[i - 1] : null, d = gap.get(name) || 0; if (Math.abs(d) < .03 * R.real.learn.lead || (!w && d > 0) || !i) break; let ok = false;
+        for (const part of [1, .5]) { const h = (w ? w.hours : 0) - part * d, c = clone(best); if (w && h < .25) c.stages.splice(i - 1, 1); else if (w) c.stages[i - 1].hours = +h.toFixed(2); else c.stages.splice(i, 0, { name: WAIT + name, kind: "wait", hours: +h.toFixed(2), cv: .3, _before: name }); if (await better(c)) { ok = moved = true; break; } } if (!ok) break;
+      }
+      if (!moved) break;
+    }
+    return [best, far];
+  }
+  async function tune(rows, cfg, seeds = [1, 2, 3]) {
+    const R = replay(rows, cfg); let [best, far] = await climb(R, cfg, seeds); if (new Set(cfg.products).size > 1 && cfg.stages.some(s => s.changeover)) { const [other, f] = await climb(R, { ...cfg, dispatch: "same_product_first" }, seeds); if (f < .6 * far && groups(rows, other) >= .2) best = other; }
+    const waits = c => Object.fromEntries(c.stages.filter(s => s._before).map(s => [s._before, s.hours])), was = waits(cfg), now = waits(best), notes = best._tuned = []; if (best.dispatch) notes.push("Las colas cogen antes el mismo producto cuando pueden: se ve en el histórico.");
+    const team = best.stages.filter(s => s.crew === SHARED).map(s => s.name + (s.crew_n ? " (2 por lote)" : "")); if (team.length) notes.push(`Las mismas ${best.crews[SHARED].shifts[0][2]} personas parecen llevar varios pasos: ${team.join(", ")}.`);
+    for (const n of [...R.names].sort()) { const a = was[n] || 0, b = now[n] || 0; if (Math.abs(a - b) > .05) notes.push(b ? `${n}: espera prevista de ${h1(b)} h en vez de ${h1(a)} h, que se acerca más a las esperas del histórico.` : `${n}: la cola sola explica la espera; quito la prevista.`); } return best;
+  }
+  // The last third of the lots, which was not used to tune, with other seeds. Days; waits in hours: [step, log, simulated]
+  async function check(rows, cfg, n = 10) { const R = replay(rows, cfg), rs = []; for (let i = 0; i < n; i++) { rs.push(R.run(cfg, 100 + i, "test")); await breathe(); } const r = R.real.test; return { lots: R.parts.test.length, lead: r.lead / 24, sim: rs.map(x => x.lead / 24), waits: [...R.names].filter(k => k !== cfg._route[0]).map(k => [k, r.waits.get(k) || 0, mean(rs.map(x => x.waits.get(k) || 0))]) }; }
+  return { tune, check, groups, SHARED };
+})();
+if (typeof module !== "undefined") module.exports = LOGTUNE;
+</script>
+<script>// The plant from a log, in a few lines, for the other tools: the 3D twin and the calculators of ops-toolkit read it from the link. It travels after the #, which browsers do not send to any server.
+// {v, n: name, t: lots a week, l: lead time in days, a: variation between entries, b: lots of a product in a row, p: [[product, lots a week]], w: [[crew, people, hours a week]], s: [{n: step, k: p(rocess) w(ait) h(old), m: machines, h: hours, cv, c: changeover h, g: people per machine, z: its crew, o: open hours a week, d: open days, q: wait before it in the log h, r: share of lots, x: average visits}]}
+const SHARE = (() => {
+  const TWIN = "https://javiergonzalezmartinez.github.io/javiergonzalezmartinez/gemelo-digital/", KIT = "https://javiergonzalezmartinez.github.io/ops-toolkit/planta.html", r3 = x => +(+x).toPrecision(4);
+  // cfg: the tuned config; real: LOTLOG.stats; waits: LOGTUNE.check().waits
+  function passport(cfg, real, waits = [], name = "Mi planta", rows = []) {
+    const first = new Map(); rows.forEach(e => first.set(e.lot, Math.min(e.start, first.get(e.lot) ?? Infinity))); const at = [...first.values()].sort((a, b) => a - b), gap = at.slice(1).map((x, i) => x - at[i]), m = gap.reduce((a, x) => a + x, 0) / gap.length, ca = gap.length > 9 && m > 0 ? Math.sqrt(gap.reduce((a, x) => a + (x - m) ** 2, 0) / gap.length) / m : 1;
+    const count = {}; cfg.products.forEach(p => { count[p] = (count[p] || 0) + 1; }); const queue = Object.fromEntries(waits.map(([k, x]) => [k, x])), own = new Set(cfg.stages.filter(s => s._before).map(s => s.name));
+    let run = 1; while (run < cfg.products.length && cfg.products[run] === cfg.products[0]) run++; if (Object.keys(count).length < 2) run = 1;
+    const open = s => { const c = s.crew ? cfg.crews[s.crew] : null, d = (c ? c.workdays : s.workdays) ?? 7, h = c ? c.shifts.reduce((a, [x, y]) => a + (y > x ? y - x : y + 24 - x), 0) : s.window ? (s.window[1] > s.window[0] ? s.window[1] - s.window[0] : s.window[1] + 24 - s.window[0]) : 24; return [r3(Math.min(24, h) * d), d]; };
+    const teams = [...new Set(cfg.stages.filter(s => s.crew).map(s => s.crew))], size = c => { const L = cfg.crews[c].shifts.map(([x, y, n]) => [y > x ? y - x : y + 24 - x, n]); return r3(L.reduce((a, [h, n]) => a + h * n, 0) / L.reduce((a, [h]) => a + h, 0)); };
+    return { v: 1, n: String(name).slice(0, 40), t: r3(real.thr), l: r3(real.lead), a: r3(Math.min(5, ca)), b: cfg.dispatch ? Math.max(3, run) : run, p: Object.entries(count).map(([p, n]) => [p.slice(0, 40), r3(real.thr * n / cfg.products.length)]),
+      w: teams.map(c => [c.slice(0, 40), size(c), open({ crew: c })[0]]), s: cfg.stages.map(s => { const [o, d] = open(s); return { n: s.name.slice(0, 60), k: s.kind === "process" ? "p" : s.kind === "hold" ? "h" : "w", h: r3(s.hours), cv: r3(s.cv || 0), o, d, ...(s.kind === "process" ? { m: s.servers || 1, c: r3(s.changeover || 0), g: s.crew ? s.crew_n || 1 : 0, ...(s.crew ? { z: teams.indexOf(s.crew) } : {}), ...(s.retest_p ? { x: r3(1 / (1 - s.retest_p)) } : {}) } : {}), ...(s.kind === "hold" ? { r: s.p } : {}), ...(own.has(s.name) ? { a: 1 } : {}), ...(queue[s.name] ? { q: r3(queue[s.name]) } : {}) }; }) };
+  }
+  const b64 = u => { let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+  async function pack(o) { const u = new TextEncoder().encode(JSON.stringify(o)); return typeof CompressionStream === "function" ? "z" + b64(new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer())) : "j" + b64(u); }
+  async function links(p) { const x = "#planta=" + await pack(p); return { twin: TWIN + x, kit: KIT + x }; }
+  return { passport, pack, links };
+})();
+if (typeof module !== "undefined") module.exports = SHARE;
 </script>
 <script>// A small PDF writer: A4 pages, Helvetica (built into every reader), text, bars and rules. No library, so it also works offline.
 // const d = pdf("Title"); d.text(x, y, "...", {size, bold, color, right}); d.rect(x, y, w, h, color); d.page(); d.bytes(). Points, y from the top.
@@ -2054,11 +2154,15 @@ function tools(app, LAB, EDIT) {
   async function build() {
     const text = $("hText").value; $("hOut").innerHTML = ""; if (!text.trim()) { say("hMsg", "Elige un archivo o pega las filas.", true); return; }
     let rows, cfg, real; try { rows = LOTLOG.read(text, head && (head.mine || !head.found) ? { row: head.row, at: head.at } : undefined); if (rows.every(e => /^\d+$/.test(e.stage))) rows.forEach(e => { e.stage = "Puesto " + e.stage; }); cfg = LOTLOG.fit(rows); real = LOTLOG.stats(rows, cfg); } catch (e) { say("hMsg", e.message, true); return; }
-    const notes = cfg._estimates, why = EDIT.adopt(cfg); if (why) { say("hMsg", why, true); return; } $("edit").hidden = true; const me = ++hist.rows; say("hMsg", "Planta creada. Comparando con el histórico…");
-    const res = await simulateAll([app.BASE], () => me === hist.rows, () => {}, { n: 10, seed: 1 }); if (!res) return; const days = mean(res[0].map(r => r[0])), thr = mean(res[0].map(r => r[1])), gap = (a, b) => (b ? a / b - 1 : 0), poor = Math.max(Math.abs(gap(days, real.lead)), Math.abs(gap(thr, real.thr))) > .3, g = x => { const r = Math.round(100 * x); return (r ? (r < 0 ? "−" : "+") + Math.abs(r) : "0") + "\u00a0%"; };
-    say("hMsg", poor ? "Se parece poco al histórico: más de un 30 % de diferencia. No la uses sin averiguar qué falta (filas, prioridades, horarios)." : "Planta creada: es la que ves arriba.", poor);
-    $("hOut").innerHTML = `<table class="tab"><tr><th></th><th>Histórico</th><th>Simulado</th><th>Diferencia</th></tr><tr><td>Plazo (${app.U.word})</td><td>${num(real.lead * app.U.k, 2)}</td><td>${num(days * app.U.k, 2)}</td><td>${g(gap(days, real.lead))}</td></tr><tr><td>Lotes por semana</td><td>${num(real.thr)}</td><td>${num(thr)}</td><td>${g(gap(thr, real.thr))}</td></tr></table>`
-      + `<p>${real.lots} lotes leídos, ${real.whole} con el recorrido completo. Es un punto de partida para hablar con la planta, no un modelo validado: el histórico no dice nada de prioridades, personas, material ni transporte.</p>${notes.length ? `<details><summary>Qué he supuesto (${notes.length})</summary><ul>${notes.map(t => `<li>${esc(t)}</li>`).join("")}</ul></details>` : ""}<div class="mv"><button type="button" id="hEdit">Ver y editar los pasos</button></div>`;
+    const me = ++hist.rows, button = $("hMake"); say("hMsg", "Simulando tus mismos lotes y ajustando la planta. Tarda unos segundos…"); button.disabled = true; let k;
+    try { await new Promise(r => setTimeout(r, 30)); cfg = await LOGTUNE.tune(rows, cfg); k = await LOGTUNE.check(rows, cfg); } catch (e) { say("hMsg", "No he podido ajustar la planta: " + e.message, true); return; } finally { button.disabled = false; } if (me !== hist.rows) return;
+    const notes = [...cfg._estimates, ...cfg._tuned], pass = SHARE.passport(cfg, real, k.waits, "Mi planta", rows), own = clone(cfg); own.stages.forEach(s => { delete s._before; }); const why = EDIT.adopt(own); if (why) { say("hMsg", why, true); return; } $("edit").hidden = true;
+    const res = await simulateAll([app.BASE], () => me === hist.rows, () => {}, { n: 10, seed: 1 }); if (!res) return; const days = mean(k.sim), thr = mean(res[0].map(r => r[1])), gap = (a, b) => (b ? a / b - 1 : 0), poor = Math.max(Math.abs(gap(days, k.lead)), Math.abs(gap(thr, real.thr))) > .3, g = x => { const r = Math.round(100 * x); return (r ? (r < 0 ? "−" : "+") + Math.abs(r) : "0") + "\u00a0%"; };
+    say("hMsg", poor ? "Se parece poco al histórico: más de un 30 % de diferencia. No la uses sin averiguar qué falta (filas, prioridades, horarios)." : "Planta creada: es la que ves arriba.", poor); const to = await SHARE.links(pass); if (me !== hist.rows) return;
+    $("hOut").innerHTML = `<table class="tab"><tr><th></th><th>Histórico</th><th>Simulado</th><th>Diferencia</th></tr><tr><td>Plazo (${app.U.word})</td><td>${num(k.lead * app.U.k, 2)}</td><td>${num(days * app.U.k, 2)}</td><td>${g(gap(days, k.lead))}</td></tr><tr><td>Lotes por semana</td><td>${num(real.thr)}</td><td>${num(thr)}</td><td>${g(gap(thr, real.thr))}</td></tr></table>`
+      + `<p>El plazo es el de los ${k.lots} últimos lotes, que no he usado para ajustar. He leído ${real.lots} lotes, ${real.whole} con el recorrido completo. Es un punto de partida para hablar con la planta, no un modelo validado.</p>`
+      + `<h3>Llévatela a las otras herramientas</h3><p>La planta va dentro del enlace. No pasa por ningún servidor, pero quien tenga el enlace puede verla.</p><div class="mv"><a class="btn" id="hTwin" target="_blank" rel="noopener" href="${to.twin}">Abrirla en el gemelo 3D</a><a class="btn" id="hKit" target="_blank" rel="noopener" href="${to.kit}">Rellenar las calculadoras</a><button type="button" id="hEdit">Ver y editar los pasos</button></div>`
+      + `<details><summary>Cuánto se espera antes de cada paso</summary><table class="tab"><tr><th>Paso</th><th>Histórico</th><th>Simulado</th></tr>${[...k.waits].sort((a, b) => b[1] - a[1]).map(([n, a, b]) => `<tr><td>${esc(n)}</td><td>${num(a)} h</td><td>${num(b)} h</td></tr>`).join("")}</table></details>${notes.length ? `<details><summary>Qué he supuesto (${notes.length})</summary><ul>${notes.map(t => `<li>${esc(t)}</li>`).join("")}</ul></details>` : ""}`;
     $("hEdit").onclick = () => { $("hist").hidden = true; EDIT.edit(); };
   }
   const make = () => (PLANTS.some(p => p.mine) ? sure($("hMake"), "Sustituye a tu planta: pulsa otra vez", build) : build()); $("hMake").onclick = make;

@@ -60,7 +60,7 @@ Son procesos genéricos con nombres y números inventados. No representan a ning
 
     python3 -m plantsim.lotlog historico.csv --out mi_planta.json --check ajuste.html
 
-Estima las etapas, las horas, las máquinas, los cambios de producto, los turnos y las horas en que entran lotes, simula la planta y te dice cuánto se parece al histórico. Es un punto de partida para hablar con la planta, no un modelo validado. Para probarlo sin datos propios, `--log-csv` escribe el histórico de cualquier ejemplo:
+Estima las etapas, las horas, las máquinas, los cambios de producto, los turnos y las horas en que entran lotes, simula la planta, la ajusta hasta que se parece al histórico y lo comprueba con los últimos lotes, que no ha usado. Desde la página puedes abrir esa planta en el gemelo 3D o rellenar con ella las calculadoras de ops-toolkit: va dentro del enlace, no en un servidor. Es un punto de partida para hablar con la planta, no un modelo validado. Para probarlo sin datos propios, `--log-csv` escribe el histórico de cualquier ejemplo:
 
     python3 -m plantsim examples/home_care.json --log-csv historico.csv
 
